@@ -316,18 +316,47 @@ body,
 
 .cuedo-markdown ul,
 .cuedo-markdown ol {
-  margin: 0.4rem 0;
-  padding-left: 1.25rem;
+  margin: 0.45rem 0;
+  padding-left: 1.35rem;
 }
 
-.cuedo-markdown li {
+.cuedo-markdown ul {
+  list-style-type: disc;
+}
+
+.cuedo-markdown ul ul {
+  list-style-type: circle;
   margin: 0.2rem 0;
 }
 
+.cuedo-markdown ol {
+  list-style-type: decimal;
+}
+
+.cuedo-markdown ol ol {
+  list-style-type: lower-alpha;
+  margin: 0.2rem 0;
+}
+
+.cuedo-markdown li {
+  margin: 0.22rem 0;
+}
+
+.cuedo-markdown li::marker {
+  color: var(--text-muted);
+}
+
+/* 保留任务复选框项无圆点（避免被非分层 ul 规则覆盖 Tailwind list-none） */
+.cuedo-markdown li.list-none {
+  list-style-type: none;
+}
+
 .cuedo-markdown blockquote {
-  margin: 0.5rem 0;
-  padding: 0.25rem 0.75rem;
-  border-left: 2px solid var(--border-strong);
+  margin: 0.55rem 0;
+  padding: 0.35rem 0.85rem;
+  border-left: 2.5px solid var(--border-strong);
+  background-color: var(--bg-subtle);
+  border-radius: 0 6px 6px 0;
   color: var(--text-secondary);
 }
 
@@ -339,19 +368,21 @@ body,
     Menlo,
     monospace;
   font-size: 0.82em;
+  color: var(--text-primary);
   background-color: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-default);
   padding: 0.08rem 0.35rem;
   border-radius: 5px;
 }
 
 .cuedo-markdown pre {
-  margin: 0.5rem 0;
-  padding: 0.75rem 0.85rem;
+  margin: 0.55rem 0;
+  padding: 0.75rem 0.9rem;
   background-color: var(--bg-subtle);
   border: 1px solid var(--border-default);
   border-radius: 8px;
   overflow-x: auto;
+  line-height: 1.55;
 }
 
 .cuedo-markdown pre code {
@@ -359,6 +390,7 @@ body,
   border: none;
   padding: 0;
   font-size: 0.8rem;
+  color: var(--text-primary);
 }
 
 .cuedo-markdown a {
