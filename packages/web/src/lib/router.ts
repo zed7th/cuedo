@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 /** 前端路由状态解析结果 */
 export type AppRoute =
@@ -35,7 +35,7 @@ export function parseRoute(pathname: string): AppRoute {
   return { page: 'cue' };
 }
 
-/** 轻量原生 History API 路由 Hook，零额外依赖 */
+/** 轻量原生 History API 路由 Hook，零额外依赖且严格稳定 route 引用 */
 export function useAppRouter() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
 
@@ -57,6 +57,7 @@ export function useAppRouter() {
     setPathname(to);
   }, []);
 
-  const route = parseRoute(pathname);
+  // 使用 useMemo 缓存解析结果，防止重渲染产生新对象引用触发下游 useEffect 死循环
+  const route = useMemo(() => parseRoute(pathname), [pathname]);
   return { route, pathname, navigate };
 }

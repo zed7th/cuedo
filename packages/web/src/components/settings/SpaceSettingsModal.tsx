@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   DEFAULT_WEBHOOK_EVENTS,
   EVENT_TYPES,
@@ -116,14 +116,22 @@ export function SpaceSettingsModal({
   const [expandedWhId, setExpandedWhId] = useState<string | null>(null);
   const [deliveries, setDeliveries] = useState<Record<string, WebhookDelivery[]>>({});
 
+  // 仅在弹窗从关闭转为打开或切换不同 Space 时初始化表单，避免 SSE 刷新重置正在编辑的草稿与刚生成的 Webhook Secret
+  const spaceRef = useRef(space);
+  spaceRef.current = space;
+  const prevOpenSpaceRef = useRef<{ open: boolean; id: string }>({ open: false, id: '' });
+
   useEffect(() => {
-    if (!open) return;
-    setName(space.name);
-    setSlug(space.slug);
-    setDescription(space.description ?? '');
+    const prev = prevOpenSpaceRef.current;
+    const shouldReset = open && (!prev.open || prev.id !== space.id);
+    prevOpenSpaceRef.current = { open, id: space.id };
+    if (!shouldReset) return;
+    setName(spaceRef.current.name);
+    setSlug(spaceRef.current.slug);
+    setDescription(spaceRef.current.description ?? '');
     setConfirmDelete(false);
     setJustCreatedGit(null);
-  }, [open, space]);
+  }, [open, space.id]);
 
   const loadActors = useCallback(async () => {
     try {
