@@ -9,6 +9,7 @@
     "dev": "bun --filter @cuedo/server --filter @cuedo/web dev",
     "dev:server": "bun --filter @cuedo/server dev",
     "dev:web": "bun --filter @cuedo/web dev",
+    "start": "bun --filter @cuedo/server start",
     "build": "bun --filter @cuedo/shared build && bun --filter @cuedo/web build && bun --filter @cuedo/server build && bun --filter @cuedo/cli build",
     "typecheck": "bun --filter '*' typecheck",
     "test": "bun test"
