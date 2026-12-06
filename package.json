@@ -1,0 +1,20 @@
+{
+  "name": "cuedo",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun --filter @cuedo/server --filter @cuedo/web dev",
+    "dev:server": "bun --filter @cuedo/server dev",
+    "dev:web": "bun --filter @cuedo/web dev",
+    "build": "bun --filter @cuedo/shared build && bun --filter @cuedo/web build && bun --filter @cuedo/server build && bun --filter @cuedo/cli build",
+    "typecheck": "bun --filter '*' typecheck",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}
