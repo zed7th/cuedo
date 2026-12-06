@@ -4,6 +4,7 @@ import { hmacSha256Hex } from '../src/crypto.ts';
 import { signWebhookPayload } from '../src/services/webhook-service.ts';
 import {
   createTestServer,
+  extractSessionCookie,
   reqJson,
   setupAdmin,
   type TestServerHandle,
@@ -72,6 +73,216 @@ describe('SSE 实时流、Outgoing Webhook 签名重试与 Git Issue 双向同�
 
     abortController.abort();
     await reader.cancel().catch(() => {});
+  });
+
+  test('SSE 动态空间权鉴：建连后新建 Space 实时收 item.cued、移出成员即刻断流、Scoped Token 白名单与吊销严格隔离', async () => {
+    handle = createTestServer();
+    const { app } = handle;
+    const { cookie: ownerCookie, space: inbox } = await setupAdmin(app);
+
+    // 1. 管理员先建立全局 SSE 连接（不限定 space_id，模拟浏览器首次进入主界面）
+    const ownerAbort = new AbortController();
+    const ownerSseRes = await app.request('/api/v1/stream', {
+      headers: { Cookie: ownerCookie },
+      signal: ownerAbort.signal,
+    });
+    expect(ownerSseRes.status).toBe(200);
+    const ownerReader = ownerSseRes.body!.getReader();
+    const decoder = new TextDecoder();
+
+    const ownerFirst = decoder.decode((await ownerReader.read()).value);
+    expect(ownerFirst).toContain('event: connected');
+    expect(ownerFirst).toContain(inbox.id);
+
+    // 创建 Agent @zed-cc 并加入 inbox，签发仅限 [inbox.id] 的受限 Token 并建立 SSE 连接
+    const { actor: cc } = (await (
+      await reqJson(app, '/api/v1/actors/agents', {
+        method: 'POST',
+        cookie: ownerCookie,
+        body: { handle: 'zed-cc', name: 'Zed CC' },
+      })
+    ).json()) as { actor: { id: string } };
+    await reqJson(app, `/api/v1/spaces/${inbox.id}/members`, {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { actor_id: cc.id, role: 'member' },
+    });
+    const { plain_token: inboxOnlyToken, token_info: inboxOnlyTokenInfo } = (await (
+      await reqJson(app, '/api/v1/tokens', {
+        method: 'POST',
+        cookie: ownerCookie,
+        body: {
+          actor_id: cc.id,
+          name: 'Inbox Only SSE Token',
+          allowed_space_ids: [inbox.id],
+        },
+      })
+    ).json()) as { plain_token: string; token_info: { id: string } };
+
+    const scopedAbort = new AbortController();
+    const scopedSseRes = await app.request('/api/v1/stream', {
+      headers: { Authorization: `Bearer ${inboxOnlyToken}` },
+      signal: scopedAbort.signal,
+    });
+    expect(scopedSseRes.status).toBe(200);
+    const scopedReader = scopedSseRes.body!.getReader();
+    expect(decoder.decode((await scopedReader.read()).value)).toContain(
+      'event: connected',
+    );
+
+    // 2. 在不断开任何已有 SSE 的前提下，新建 Space "cuedo-dev" 并把 @zed-cc 拉进去
+    const devSpace = (
+      (await (
+        await reqJson(app, '/api/v1/spaces', {
+          method: 'POST',
+          cookie: ownerCookie,
+          body: { name: 'CueDo 研发', slug: 'cuedo-dev' },
+        })
+      ).json()) as { space: { id: string; slug: string } }
+    ).space;
+
+    await reqJson(app, `/api/v1/spaces/${devSpace.id}/members`, {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { actor_id: cc.id, role: 'member' },
+    });
+
+    // 为 @zed-cc 另签发授权 cuedo-dev 的写 Token，建单并推 cue
+    const { plain_token: devToken } = (await (
+      await reqJson(app, '/api/v1/tokens', {
+        method: 'POST',
+        cookie: ownerCookie,
+        body: {
+          actor_id: cc.id,
+          name: 'Dev Write Token',
+          allowed_space_ids: [devSpace.id],
+        },
+      })
+    ).json()) as { plain_token: string };
+
+    await reqJson(app, `/api/v1/spaces/${devSpace.slug}/items`, {
+      method: 'POST',
+      token: devToken,
+      body: { title: '动态空间测试任务' },
+    });
+    await reqJson(app, `/api/v1/spaces/${devSpace.slug}/items/1/cue`, {
+      method: 'POST',
+      token: devToken,
+      body: { progress: '已定位根因并提 PR #19，请验收' },
+    });
+
+    // 管理员未重连的旧 SSE 应立即收到 inbox 与 cuedo-dev 的 2 次 space.member_changed + item.created + item.cued 共 4 帧
+    let ownerCaptured = '';
+    for (let i = 0; i < 4; i++) {
+      ownerCaptured += decoder.decode((await ownerReader.read()).value);
+    }
+    expect(ownerCaptured).toContain('event: item.created');
+    expect(ownerCaptured).toContain('event: item.cued');
+    expect(ownerCaptured).toContain('已定位根因并提 PR #19，请验收');
+
+    // 验证 scoped Token 的 SSE 连接：虽然 @zed-cc 已是 cuedo-dev 成员，但不在该 Token 白名单内
+    // 向白名单内的 inbox 发一条探针任务，scopedReader 读到的下一帧必是探针，不含 cuedo-dev 事件
+    await reqJson(app, `/api/v1/spaces/${inbox.slug}/items`, {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { title: '白名单内探针任务' },
+    });
+    const scopedNext = decoder.decode((await scopedReader.read()).value);
+    expect(scopedNext).toContain('白名单内探针任务');
+    expect(scopedNext).not.toContain('动态空间测试任务');
+    expect(scopedNext).not.toContain('PR #19');
+
+    // 3. 验证移除成员后旧 SSE 连接立即断流不再收到被移出空间的事件
+    const { invite: devInvite } = (await (
+      await reqJson(app, `/api/v1/spaces/${devSpace.slug}/invites`, {
+        method: 'POST',
+        cookie: ownerCookie,
+        body: { role: 'member' },
+      })
+    ).json()) as { invite: { token: string } };
+    const aliceAccept = await reqJson(
+      app,
+      `/api/v1/invites/${devInvite.token}/accept`,
+      {
+        method: 'POST',
+        body: { handle: 'alice', name: 'Alice', password: 'alicepassword' },
+      },
+    );
+    const aliceCookie = extractSessionCookie(aliceAccept);
+    const { actor: alice } = (await aliceAccept.json()) as {
+      actor: { id: string };
+    };
+    // 同时把 Alice 拉入 inbox，用于发送探针验证连接存活
+    await reqJson(app, `/api/v1/spaces/${inbox.id}/members`, {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { actor_id: alice.id, role: 'member' },
+    });
+
+    const aliceAbort = new AbortController();
+    const aliceSseRes = await app.request('/api/v1/stream', {
+      headers: { Cookie: aliceCookie },
+      signal: aliceAbort.signal,
+    });
+    const aliceReader = aliceSseRes.body!.getReader();
+    expect(decoder.decode((await aliceReader.read()).value)).toContain(
+      'event: connected',
+    );
+
+    // 将 Alice 移出 cuedo-dev，再在 cuedo-dev 建机密任务，随后在 inbox 发探针任务
+    const rmRes = await reqJson(
+      app,
+      `/api/v1/spaces/${devSpace.id}/members/${alice.id}`,
+      { method: 'DELETE', cookie: ownerCookie },
+    );
+    expect(rmRes.status).toBe(200);
+
+    await reqJson(app, `/api/v1/spaces/${devSpace.slug}/items`, {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { title: '移出后不可见的机密任务' },
+    });
+    await reqJson(app, `/api/v1/spaces/${inbox.slug}/items`, {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { title: 'Alice 仍可见的 inbox 探针' },
+    });
+
+    const aliceNext = decoder.decode((await aliceReader.read()).value);
+    expect(aliceNext).toContain('Alice 仍可见的 inbox 探针');
+    expect(aliceNext).not.toContain('移出后不可见的机密任务');
+
+    // 4. 先排空吊销前已在 inbox 合法产生的 2 帧事件（Alice 加入 + inbox 探针），再吊销 scoped Token
+    let beforeRevoke = '';
+    beforeRevoke += decoder.decode((await scopedReader.read()).value);
+    beforeRevoke += decoder.decode((await scopedReader.read()).value);
+    expect(beforeRevoke).toContain('Alice 仍可见的 inbox 探针');
+
+    // 吊销 scoped Token 后，即便向白名单内 inbox 发事件也不再推送
+    await reqJson(app, `/api/v1/tokens/${inboxOnlyTokenInfo.id}`, {
+      method: 'DELETE',
+      cookie: ownerCookie,
+    });
+    await reqJson(app, `/api/v1/spaces/${inbox.slug}/items`, {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { title: '吊销后不应推送的任务' },
+    });
+
+    const readAfterRevoke = await Promise.race([
+      scopedReader.read().then((r) => ({ got: decoder.decode(r.value) })),
+      new Promise<{ timeout: true }>((resolve) =>
+        setTimeout(() => resolve({ timeout: true }), 80),
+      ),
+    ]);
+    expect('timeout' in readAfterRevoke).toBe(true);
+
+    ownerAbort.abort();
+    scopedAbort.abort();
+    aliceAbort.abort();
+    await ownerReader.cancel().catch(() => {});
+    await scopedReader.cancel().catch(() => {});
+    await aliceReader.cancel().catch(() => {});
   });
 
   test('Outgoing Webhook：HMAC-SHA256 验签、手动 test、deliveries 日志与失败指数退避', async () => {
