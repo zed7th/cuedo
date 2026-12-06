@@ -206,7 +206,8 @@ export function App() {
     [notify, navigate],
   );
 
-  // 切换路由时重置筛选并加载对应视图数据
+  // 切换路由时重置筛选并加载对应视图数据（仅依赖原始值，杜绝引用抖动重复拉取）
+  const routePage = route.page;
   const currentSpaceSlug = route.page === 'space' ? route.slug : null;
   useEffect(() => {
     setFilters(EMPTY_FILTERS);
@@ -215,27 +216,36 @@ export function App() {
 
   useEffect(() => {
     if (bootState !== 'ready') return;
-    if (route.page === 'cue') {
+    if (routePage === 'cue') {
       void loadGlobalCue();
-    } else if (route.page === 'space') {
-      void loadCurrentSpaceData(route.slug, filters);
-    } else if (route.page === 'login' || route.page === 'setup') {
+    } else if (routePage === 'space' && currentSpaceSlug) {
+      void loadCurrentSpaceData(currentSpaceSlug, filters);
+    } else if (routePage === 'login' || routePage === 'setup') {
       navigate('/cue', { replace: true });
     }
-  }, [bootState, route, filters, loadGlobalCue, loadCurrentSpaceData, navigate]);
+  }, [bootState, routePage, currentSpaceSlug, filters, loadGlobalCue, loadCurrentSpaceData, navigate]);
 
   // 打开抽屉时加载对应空间成员（用于 /cue 页直接跨空间打开活快照）
+  const drawerSpaceKey = drawerTarget?.spaceKey ?? null;
   useEffect(() => {
-    if (!drawerTarget) return;
-    if (currentSpaceSlug && drawerTarget.spaceKey === currentSpaceSlug) {
+    if (!drawerSpaceKey) return;
+    if (currentSpaceSlug && drawerSpaceKey === currentSpaceSlug) {
       setDrawerMembers(spaceMembers);
       return;
     }
+    let active = true;
     api
-      .getSpace(drawerTarget.spaceKey)
-      .then((detail) => setDrawerMembers(detail.members))
-      .catch(() => setDrawerMembers([]));
-  }, [drawerTarget, currentSpaceSlug, spaceMembers]);
+      .getSpace(drawerSpaceKey)
+      .then((detail) => {
+        if (active) setDrawerMembers(detail.members);
+      })
+      .catch(() => {
+        if (active) setDrawerMembers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [drawerSpaceKey, currentSpaceSlug, spaceMembers]);
 
   // --- SSE 实时同步（防抖合并刷新） ---
   const routeRef = useRef(route);
@@ -362,13 +372,29 @@ export function App() {
   };
 
   /** 抽屉内活快照变更后即时同步回列表与红点 */
-  const handleDrawerItemChanged = (updated: ItemWithRelations) => {
-    setSpaceItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
-    if (route.page === 'cue') {
-      void loadGlobalCue();
-    }
-    void refreshMe().catch(() => {});
-  };
+  const handleDrawerItemChanged = useCallback(
+    (updated: ItemWithRelations) => {
+      setSpaceItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+      if (routeRef.current.page === 'cue') {
+        void loadGlobalCue();
+      }
+      void refreshMe().catch(() => {});
+    },
+    [loadGlobalCue, refreshMe],
+  );
+
+  // 稳定传递给抽屉与弹窗的回调引用，避免父组件重渲染导致子组件不必要重置
+  const handleCloseDrawer = useCallback(() => setDrawerTarget(null), []);
+  const handleSelectDrawerSeq = useCallback(
+    (nextSeq: number) => setDrawerTarget((prev) => (prev ? { ...prev, seq: nextSeq } : null)),
+    [],
+  );
+  const handleCloseCreateSpace = useCallback(() => setCreateSpaceOpen(false), []);
+  const handleCloseSpaceSettings = useCallback(() => setSpaceSettingsOpen(false), []);
+  const handleCloseGlobalSettings = useCallback(() => setGlobalSettingsOpen(false), []);
+  const handleActorsChanged = useCallback(() => {
+    void refreshActors();
+  }, [refreshActors]);
 
   /** 退出登录 */
   const handleLogout = async () => {
@@ -642,10 +668,8 @@ export function App() {
           members={drawerMembers}
           actorMap={actorMap}
           refreshToken={drawerRefreshToken}
-          onClose={() => setDrawerTarget(null)}
-          onSelectSeq={(nextSeq) =>
-            setDrawerTarget((prev) => (prev ? { ...prev, seq: nextSeq } : null))
-          }
+          onClose={handleCloseDrawer}
+          onSelectSeq={handleSelectDrawerSeq}
           onItemChanged={handleDrawerItemChanged}
           onNotify={notify}
         />
@@ -654,7 +678,7 @@ export function App() {
       {/* 弹窗：新建 Space */}
       <CreateSpaceModal
         open={createSpaceOpen}
-        onClose={() => setCreateSpaceOpen(false)}
+        onClose={handleCloseCreateSpace}
         onCreated={async (space) => {
           await refreshMe();
           navigate(`/spaces/${encodeURIComponent(space.slug)}`);
@@ -670,7 +694,7 @@ export function App() {
           members={spaceMembers}
           currentActor={currentActor}
           actorMap={actorMap}
-          onClose={() => setSpaceSettingsOpen(false)}
+          onClose={handleCloseSpaceSettings}
           onUpdated={async (newSlug) => {
             await refreshMe();
             const targetSlug = newSlug ?? activeSpace.slug;
@@ -692,8 +716,8 @@ export function App() {
         open={globalSettingsOpen}
         currentActor={currentActor}
         spaces={spaces}
-        onClose={() => setGlobalSettingsOpen(false)}
-        onActorsChanged={() => void refreshActors()}
+        onClose={handleCloseGlobalSettings}
+        onActorsChanged={handleActorsChanged}
         onNotify={notify}
       />
 

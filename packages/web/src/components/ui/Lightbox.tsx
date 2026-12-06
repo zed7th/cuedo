@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Attachment } from '@cuedo/shared';
 import { ChevronLeft, ChevronRight, Download, Trash2, X } from 'lucide-react';
 import { formatBytes, isImageMime, isVideoMime } from '../../lib/format.ts';
@@ -15,22 +15,25 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
   const index = activeId ? attachments.findIndex((a) => a.id === activeId) : -1;
   const current = index >= 0 ? attachments[index] : null;
 
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+
   useEffect(() => {
     if (!current) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onSelect(null);
+        onSelectRef.current(null);
       } else if (e.key === 'ArrowLeft' && index > 0) {
         const prev = attachments[index - 1];
-        if (prev) onSelect(prev.id);
+        if (prev) onSelectRef.current(prev.id);
       } else if (e.key === 'ArrowRight' && index < attachments.length - 1) {
         const next = attachments[index + 1];
-        if (next) onSelect(next.id);
+        if (next) onSelectRef.current(next.id);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [current, index, attachments, onSelect]);
+  }, [current, index, attachments]);
 
   if (!current) return null;
 

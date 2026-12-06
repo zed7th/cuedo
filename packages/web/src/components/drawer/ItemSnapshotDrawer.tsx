@@ -157,23 +157,40 @@ export function ItemSnapshotDrawer({
   const [eventsLoading, setEventsLoading] = useState(false);
   const [undoBusy, setUndoBusy] = useState(false);
 
-  const loadItem = useCallback(async () => {
-    if (seq === null) return;
-    setLoading(true);
-    try {
-      const detail = await api.getItem(spaceKey, seq);
-      setItem(detail);
-      setTitleDraft(detail.title);
-      setParentSeqDraft(detail.parent_seq ? String(detail.parent_seq) : '');
-      setBodyDraft(detail.snapshot.body);
-      setProgressDraft(detail.snapshot.progress ?? '');
-    } catch (err) {
-      onNotify('error', err instanceof ApiClientError ? err.message : '加载任务详情失败');
-      onClose();
-    } finally {
-      setLoading(false);
-    }
-  }, [spaceKey, seq, onNotify, onClose]);
+  // 使用 ref 持有易变回调与编辑态，防止父组件重渲染或后台 SSE 静默刷新打断用户正在输入的草稿
+  const onCloseRef = useRef(onClose);
+  const onNotifyRef = useRef(onNotify);
+  const editingBodyRef = useRef(editingBody);
+  const editingProgressRef = useRef(editingProgress);
+  onCloseRef.current = onClose;
+  onNotifyRef.current = onNotify;
+  editingBodyRef.current = editingBody;
+  editingProgressRef.current = editingProgress;
+
+  const loadItem = useCallback(
+    async (preserveDrafts = false) => {
+      if (seq === null) return;
+      if (!preserveDrafts) setLoading(true);
+      try {
+        const detail = await api.getItem(spaceKey, seq);
+        setItem(detail);
+        setTitleDraft(detail.title);
+        setParentSeqDraft(detail.parent_seq ? String(detail.parent_seq) : '');
+        if (!preserveDrafts || !editingBodyRef.current) {
+          setBodyDraft(detail.snapshot.body);
+        }
+        if (!preserveDrafts || !editingProgressRef.current) {
+          setProgressDraft(detail.snapshot.progress ?? '');
+        }
+      } catch (err) {
+        onNotifyRef.current('error', err instanceof ApiClientError ? err.message : '加载任务详情失败');
+        onCloseRef.current();
+      } finally {
+        if (!preserveDrafts) setLoading(false);
+      }
+    },
+    [spaceKey, seq],
+  );
 
   const loadEvents = useCallback(async () => {
     if (seq === null) return;
@@ -188,7 +205,7 @@ export function ItemSnapshotDrawer({
     }
   }, [spaceKey, seq]);
 
-  // 切换任务或外部 SSE 推送时刷新活快照
+  // 仅在切换具体任务（spaceKey / seq 变更）时重置抽屉内编辑态并拉取快照
   useEffect(() => {
     if (seq === null) {
       setItem(null);
@@ -198,8 +215,18 @@ export function ItemSnapshotDrawer({
     setEditingProgress(false);
     setCuePanelOpen(false);
     setGitPanelOpen(false);
-    void loadItem();
-  }, [seq, spaceKey, refreshToken, loadItem]);
+    setEventsOpen(false);
+    void loadItem(false);
+  }, [seq, spaceKey, loadItem]);
+
+  // 外部 SSE 刷新或同任务更新（refreshToken > 0）时仅静默刷新快照，不打断用户当前编辑态
+  const prevRefreshTokenRef = useRef(refreshToken);
+  useEffect(() => {
+    if (refreshToken === prevRefreshTokenRef.current) return;
+    prevRefreshTokenRef.current = refreshToken;
+    if (seq === null) return;
+    void loadItem(true);
+  }, [refreshToken, seq, loadItem]);
 
   // 展开审计流水时加载
   useEffect(() => {
@@ -208,31 +235,39 @@ export function ItemSnapshotDrawer({
     }
   }, [eventsOpen, seq, refreshToken, loadEvents]);
 
-  // 获取当前空间 Git 集成配置，供绑定卡片使用
+  // 获取当前空间 Git 集成配置，仅在抽屉打开或切换空间时拉取一次
+  const isOpen = seq !== null;
   useEffect(() => {
-    if (seq === null) return;
+    if (!isOpen) return;
+    let active = true;
     api
       .listGitIntegrations(spaceKey)
       .then((list) => {
+        if (!active) return;
         setGitIntegrations(list);
-        if (list[0] && !selectedGitId) setSelectedGitId(list[0].id);
+        setSelectedGitId((prev) =>
+          prev && list.some((g) => g.id === prev) ? prev : (list[0]?.id ?? ''),
+        );
       })
       .catch(() => {
-        setGitIntegrations([]);
+        if (active) setGitIntegrations([]);
       });
-  }, [spaceKey, seq, selectedGitId]);
+    return () => {
+      active = false;
+    };
+  }, [spaceKey, isOpen]);
 
   // Esc 关闭抽屉（若灯箱打开则交给灯箱处理）
   useEffect(() => {
-    if (seq === null) return;
+    if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !lightboxId) {
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [seq, lightboxId, onClose]);
+  }, [isOpen, lightboxId]);
 
   if (seq === null) return null;
 

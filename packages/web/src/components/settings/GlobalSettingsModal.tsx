@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   HANDLE_REGEX,
   LLM_PROVIDERS,
@@ -102,6 +102,11 @@ export function GlobalSettingsModal({
   const [s3AccessKey, setS3AccessKey] = useState('');
   const [s3SecretKey, setS3SecretKey] = useState('');
 
+  const spacesRef = useRef(spaces);
+  const onNotifyRef = useRef(onNotify);
+  spacesRef.current = spaces;
+  onNotifyRef.current = onNotify;
+
   const loadAgentsAndTokens = useCallback(async () => {
     setLoadingAgents(true);
     try {
@@ -109,11 +114,11 @@ export function GlobalSettingsModal({
       setAgents(actorList.filter((a) => a.owner_id === currentActor.id));
       setTokens(tokenList);
     } catch (err) {
-      onNotify('error', err instanceof ApiClientError ? err.message : '加载 Agent 与 Token 失败');
+      onNotifyRef.current('error', err instanceof ApiClientError ? err.message : '加载 Agent 与 Token 失败');
     } finally {
       setLoadingAgents(false);
     }
-  }, [currentActor.id, onNotify]);
+  }, [currentActor.id]);
 
   const loadSettings = useCallback(async () => {
     setLoadingSettings(true);
@@ -133,22 +138,30 @@ export function GlobalSettingsModal({
       setS3AccessKey('');
       setS3SecretKey('');
     } catch (err) {
-      onNotify('error', err instanceof ApiClientError ? err.message : '读取系统设置失败');
+      onNotifyRef.current('error', err instanceof ApiClientError ? err.message : '读取系统设置失败');
     } finally {
       setLoadingSettings(false);
     }
-  }, [onNotify]);
+  }, []);
 
+  // 仅在弹窗从关闭变为打开时初始化一次数据与默认勾选，绝不因用户取消勾选或 SSE 更新 spaces 而覆盖表单
+  const prevOpenRef = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!justOpened) return;
+
     setLlmTestResult(null);
-    if (spaces.length > 0 && selectedSpaceIds.length === 0) {
-      const first = spaces[0];
-      if (first) setSelectedSpaceIds([first.id]);
-    }
+    setSelectedSpaceIds((prev) => {
+      // 保留仍存在的已选空间；仅在首次无任何已选项时默认预选首个空间，允许用户在打开后自由全部取消再重选
+      const valid = prev.filter((id) => spacesRef.current.some((s) => s.id === id));
+      if (valid.length > 0) return valid;
+      const first = spacesRef.current[0];
+      return first ? [first.id] : [];
+    });
     void loadAgentsAndTokens();
     void loadSettings();
-  }, [open, spaces, selectedSpaceIds.length, loadAgentsAndTokens, loadSettings]);
+  }, [open, loadAgentsAndTokens, loadSettings]);
 
   const handleCopy = async (key: string, text: string, msg = '已复制到剪贴板') => {
     const ok = await copyToClipboard(text);
