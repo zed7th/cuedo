@@ -1,0 +1,53 @@
+# ==============================================================================
+# CueDo V1 自托管 Docker Compose 一键部署配置
+# 快速启动：
+#   1. cp .env.example .env（可选：取消注释填入 LLM API Key 或 S3/R2 凭证）
+#   2. mkdir -p ./data
+#   3. docker compose up -d --build
+#   4. 访问 http://localhost:3000 完成首次初始化
+# ==============================================================================
+
+services:
+  cuedo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cuedo
+    restart: unless-stopped
+    ports:
+      - "${CUEDO_PORT:-3000}:3000"
+    volumes:
+      # 持久化 SQLite (WAL) 数据库 cuedo.db 与本地附件存储 blobs/
+      - ./data:/app/data
+    env_file:
+      # 自动透传 .env 中所有已启用的 CUEDO_* 配置（文件不存在时静默忽略）
+      - path: .env
+        required: false
+    environment:
+      # 固定容器内部监听端口与路径，宿主机映射端口由上方 ports 决定
+      NODE_ENV: "production"
+      CUEDO_PORT: "3000"
+      CUEDO_DATA_DIR: "/app/data"
+      CUEDO_STATIC_DIR: "/app/packages/web/dist"
+      # ------------------------------------------------------------------------
+      # 开启无状态自然语言 LLM 路由：
+      #   方式一（推荐）：保持未配置，启动后在 Web 设置页动态填写并测试连通性；
+      #   方式二：在 .env 中取消注释 CUEDO_LLM_PROVIDER / CUEDO_LLM_BASE_URL /
+      #           CUEDO_LLM_MODEL / CUEDO_LLM_API_KEY 并重启容器即可锁定生效。
+      #
+      # 切换附件存储至 S3 / Cloudflare R2 / MinIO：
+      #   默认使用 local 驱动直存 ./data/blobs/；如需切换对象存储，在 .env 中
+      #   取消注释 CUEDO_STORAGE_DRIVER=s3 及 CUEDO_S3_* 凭证项后重启即可。
+      # ------------------------------------------------------------------------
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "const res = await fetch('http://127.0.0.1:3000/api/v1/health'); if (!res.ok) process.exit(1);",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
