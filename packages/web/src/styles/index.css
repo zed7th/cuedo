@@ -1,0 +1,368 @@
+@import "tailwindcss";
+
+/*
+ * CueDo 双主题设计系统
+ * 定位：极致克制的 Nano Linear × 现代 IM 融合美学
+ * - 默认亮色：暖瓷白（Porcelain Warm Light）
+ * - 暗色主题：深邃黑曜石（Linear Obsidian Dark）
+ * - Cue 状态：高级琥珀金信号视觉
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* 表面层次 */
+  --bg-canvas: #fcfcfb;
+  --bg-sidebar: #f5f4f0;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #f3f2ee;
+  --bg-hover: #eeece6;
+  --bg-active: #e6e3dc;
+  --bg-input: #ffffff;
+  --bg-overlay: rgba(20, 19, 17, 0.36);
+
+  /* 1px 极细边框 */
+  --border-subtle: #eceae4;
+  --border-default: #e2dfd8;
+  --border-strong: #cfc9be;
+
+  /* 文本层级 */
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #848078;
+  --text-inverse: #ffffff;
+
+  /* 品牌克制主按钮（深墨色） */
+  --accent-bg: #1c1b18;
+  --accent-bg-hover: #302e29;
+  --accent-fg: #fafaf9;
+
+  /* 状态语义色 */
+  --cue-color: #c26a06;
+  --cue-dot: #f59e0b;
+  --cue-bg: rgba(245, 158, 11, 0.1);
+  --cue-bg-strong: rgba(245, 158, 11, 0.16);
+  --cue-border: rgba(217, 119, 6, 0.28);
+
+  --doing-color: #2563eb;
+  --doing-bg: rgba(37, 99, 235, 0.08);
+  --doing-border: rgba(37, 99, 235, 0.22);
+
+  --done-color: #15803d;
+  --done-bg: rgba(21, 128, 61, 0.09);
+  --done-border: rgba(21, 128, 61, 0.22);
+
+  --todo-color: #6b675f;
+  --todo-bg: rgba(107, 103, 95, 0.09);
+  --todo-border: rgba(107, 103, 95, 0.2);
+
+  --canceled-color: #9b968d;
+  --canceled-bg: rgba(155, 150, 141, 0.1);
+
+  --urgent-color: #dc2626;
+  --urgent-bg: rgba(220, 38, 38, 0.08);
+  --urgent-border: rgba(220, 38, 38, 0.24);
+
+  --danger-color: #dc2626;
+  --danger-bg: rgba(220, 38, 38, 0.08);
+  --danger-border: rgba(220, 38, 38, 0.22);
+
+  /* 柔和层次阴影 */
+  --shadow-xs: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --shadow-sm: 0 2px 8px rgba(24, 24, 27, 0.06), 0 1px 2px rgba(24, 24, 27, 0.04);
+  --shadow-md: 0 10px 28px rgba(24, 24, 27, 0.09), 0 2px 6px rgba(24, 24, 27, 0.05);
+  --shadow-drawer: -12px 0 36px rgba(24, 24, 27, 0.08);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* 表面层次（Linear Obsidian） */
+  --bg-canvas: #141518;
+  --bg-sidebar: #101114;
+  --bg-surface: #1a1c20;
+  --bg-elevated: #202329;
+  --bg-subtle: #181a1e;
+  --bg-hover: #22252c;
+  --bg-active: #282c35;
+  --bg-input: #17191d;
+  --bg-overlay: rgba(0, 0, 0, 0.62);
+
+  /* 1px 极细边框 */
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  /* 文本层级 */
+  --text-primary: #f2f3f5;
+  --text-secondary: #a6abb6;
+  --text-muted: #6f7582;
+  --text-inverse: #111214;
+
+  /* 品牌克制主按钮（亮瓷白） */
+  --accent-bg: #f1f2f4;
+  --accent-bg-hover: #ffffff;
+  --accent-fg: #111214;
+
+  /* 状态语义色 */
+  --cue-color: #fbbf24;
+  --cue-dot: #f59e0b;
+  --cue-bg: rgba(245, 158, 11, 0.13);
+  --cue-bg-strong: rgba(245, 158, 11, 0.22);
+  --cue-border: rgba(245, 158, 11, 0.34);
+
+  --doing-color: #60a5fa;
+  --doing-bg: rgba(96, 165, 250, 0.12);
+  --doing-border: rgba(96, 165, 250, 0.26);
+
+  --done-color: #34d399;
+  --done-bg: rgba(52, 211, 153, 0.12);
+  --done-border: rgba(52, 211, 153, 0.26);
+
+  --todo-color: #9ba1ae;
+  --todo-bg: rgba(155, 161, 174, 0.12);
+  --todo-border: rgba(155, 161, 174, 0.22);
+
+  --canceled-color: #6f7582;
+  --canceled-bg: rgba(111, 117, 130, 0.14);
+
+  --urgent-color: #f87171;
+  --urgent-bg: rgba(248, 113, 113, 0.13);
+  --urgent-border: rgba(248, 113, 113, 0.28);
+
+  --danger-color: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.12);
+  --danger-border: rgba(248, 113, 113, 0.28);
+
+  /* 暗色克制阴影 */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.36);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.52);
+  --shadow-drawer: -14px 0 42px rgba(0, 0, 0, 0.5);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Noto Sans CJK SC",
+    "Microsoft YaHei",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* 等宽短号与版本号专用 */
+.font-seq {
+  font-family:
+    "JetBrains Mono",
+    "SFMono-Regular",
+    ui-monospace,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 精致自定义细滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+/* Cue 状态琥珀微光呼吸点 */
+@keyframes cuePulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0);
+  }
+}
+
+.cue-dot-pulse {
+  animation: cuePulse 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* 抽屉与浮卡入场动效 */
+@keyframes slideInRight {
+  from {
+    transform: translateX(18px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-drawer-in {
+  animation: slideInRight 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 简洁的表单输入框与焦点环 */
+.cuedo-input {
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  border-radius: 8px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.cuedo-input:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.cuedo-input:focus {
+  outline: none;
+  border-color: var(--text-secondary);
+  box-shadow: 0 0 0 3px rgba(120, 120, 130, 0.12);
+}
+
+.cuedo-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Markdown 优雅紧凑排版 */
+.cuedo-markdown {
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.cuedo-markdown > *:first-child {
+  margin-top: 0;
+}
+
+.cuedo-markdown > *:last-child {
+  margin-bottom: 0;
+}
+
+.cuedo-markdown p {
+  margin: 0.45rem 0;
+}
+
+.cuedo-markdown h1,
+.cuedo-markdown h2,
+.cuedo-markdown h3 {
+  font-weight: 600;
+  margin: 0.9rem 0 0.4rem;
+  line-height: 1.35;
+}
+
+.cuedo-markdown h1 {
+  font-size: 1.05rem;
+}
+
+.cuedo-markdown h2 {
+  font-size: 0.95rem;
+}
+
+.cuedo-markdown h3 {
+  font-size: 0.88rem;
+}
+
+.cuedo-markdown ul,
+.cuedo-markdown ol {
+  margin: 0.4rem 0;
+  padding-left: 1.25rem;
+}
+
+.cuedo-markdown li {
+  margin: 0.2rem 0;
+}
+
+.cuedo-markdown blockquote {
+  margin: 0.5rem 0;
+  padding: 0.25rem 0.75rem;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.cuedo-markdown code {
+  font-family:
+    "JetBrains Mono",
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  font-size: 0.82em;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  padding: 0.08rem 0.35rem;
+  border-radius: 5px;
+}
+
+.cuedo-markdown pre {
+  margin: 0.5rem 0;
+  padding: 0.75rem 0.85rem;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.cuedo-markdown pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: 0.8rem;
+}
+
+.cuedo-markdown a {
+  color: var(--doing-color);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

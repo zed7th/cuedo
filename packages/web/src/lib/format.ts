@@ -1,0 +1,287 @@
+import type {
+  ActorSummary,
+  EventSource,
+  EventType,
+  ItemLinkKind,
+  ItemPriority,
+  ItemStatus,
+} from '@cuedo/shared';
+
+/** 状态显示文案 */
+export const STATUS_META: Record<
+  ItemStatus,
+  {
+    label: string;
+    shortLabel: string;
+    color: string;
+    bg: string;
+    border: string;
+  }
+> = {
+  todo: {
+    label: 'Todo',
+    shortLabel: 'Todo',
+    color: 'var(--todo-color)',
+    bg: 'var(--todo-bg)',
+    border: 'var(--todo-border)',
+  },
+  doing: {
+    label: 'Doing',
+    shortLabel: 'Doing',
+    color: 'var(--doing-color)',
+    bg: 'var(--doing-bg)',
+    border: 'var(--doing-border)',
+  },
+  cue: {
+    label: 'Cue',
+    shortLabel: 'Cue',
+    color: 'var(--cue-color)',
+    bg: 'var(--cue-bg)',
+    border: 'var(--cue-border)',
+  },
+  done: {
+    label: 'Done',
+    shortLabel: 'Done',
+    color: 'var(--done-color)',
+    bg: 'var(--done-bg)',
+    border: 'var(--done-border)',
+  },
+  canceled: {
+    label: '已取消',
+    shortLabel: '已取消',
+    color: 'var(--canceled-color)',
+    bg: 'var(--canceled-bg)',
+    border: 'var(--border-default)',
+  },
+};
+
+/** 优先级显示文案 */
+export const PRIORITY_META: Record<
+  ItemPriority,
+  { label: string; color: string; bg: string; border: string }
+> = {
+  urgent: {
+    label: '紧急',
+    color: 'var(--urgent-color)',
+    bg: 'var(--urgent-bg)',
+    border: 'var(--urgent-border)',
+  },
+  normal: {
+    label: '普通',
+    color: 'var(--text-secondary)',
+    bg: 'var(--bg-subtle)',
+    border: 'var(--border-default)',
+  },
+  low: {
+    label: '低',
+    color: 'var(--text-muted)',
+    bg: 'var(--bg-subtle)',
+    border: 'var(--border-subtle)',
+  },
+};
+
+/** 审计来源中文文案 */
+export const EVENT_SOURCE_LABEL: Record<EventSource, string> = {
+  web_chat: '万能输入框',
+  ui: '界面操作',
+  mcp: 'MCP',
+  cli: 'CLI',
+  git_sync: 'Git 同步',
+  api: 'API',
+};
+
+/** 审计事件类型中文文案 */
+export const EVENT_TYPE_LABEL: Record<EventType, string> = {
+  'item.created': '创建任务',
+  'item.updated': '更新快照',
+  'item.status_changed': '变更状态',
+  'item.cued': '发起 Cue 呼叫',
+  'item.assigned': '变更负责人',
+  'item.reverted': '撤销变更',
+  'external.synced': '同步外部 Issue',
+};
+
+/** 产出链接类型文案 */
+export const LINK_KIND_LABEL: Record<ItemLinkKind, string> = {
+  pr: 'PR',
+  commit: 'Commit',
+  file: '文件',
+  url: '链接',
+};
+
+/** Diff 字段中文映射 */
+export const DIFF_FIELD_LABEL: Record<string, string> = {
+  title: '标题',
+  status: '状态',
+  priority: '优先级',
+  tags: '标签',
+  assignee_id: '负责人',
+  cue_to_id: '呼叫对象',
+  parent_seq: '父任务',
+  due_at: '截止日期',
+  'snapshot.body': '说明正文',
+  'snapshot.notes': '要点约束',
+  'snapshot.progress': '最新进展',
+  'snapshot.links': '产出链接',
+  'snapshot.attachment_ids': '附件列表',
+  snapshot: '活快照',
+};
+
+/** 格式化为中文相对时间 */
+export function formatRelativeTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (diffSec < 15) return '刚刚';
+  if (diffSec < 60) return `${diffSec} 秒前`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} 分钟前`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour} 小时前`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay === 1) return '昨天';
+  if (diffDay < 7) return `${diffDay} 天前`;
+  return date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+}
+
+/** 格式化精确本地日期时间 */
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/** 格式化截止日期（含是否逾期标记） */
+export function formatDueDate(iso: string | null | undefined): {
+  text: string;
+  overdue: boolean;
+  soon: boolean;
+} | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const targetDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const dayDiff = Math.round((targetDay - startOfToday) / 86_400_000);
+
+  if (dayDiff < 0) {
+    return {
+      text: `逾期 ${Math.abs(dayDiff)} 天`,
+      overdue: true,
+      soon: false,
+    };
+  }
+  if (dayDiff === 0) return { text: '今天截止', overdue: false, soon: true };
+  if (dayDiff === 1) return { text: '明天截止', overdue: false, soon: true };
+  return {
+    text: date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }),
+    overdue: false,
+    soon: dayDiff <= 3,
+  };
+}
+
+/** 格式化文件字节数 */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+/** 判断 MIME 是否图片 */
+export function isImageMime(mime: string): boolean {
+  return mime.startsWith('image/');
+}
+
+/** 判断 MIME 是否视频 */
+export function isVideoMime(mime: string): boolean {
+  return mime.startsWith('video/');
+}
+
+/**
+ * 计算参与者展示标签（Agent 自动带上归属主人双徽章格式，如 "Zed · CC"）
+ */
+export function formatActorDisplayName(
+  actor: ActorSummary,
+  actorMap?: Map<string, ActorSummary>,
+): { primary: string; ownerPrefix?: string } {
+  if (actor.kind === 'agent' && actor.owner_id && actorMap) {
+    const owner = actorMap.get(actor.owner_id);
+    if (owner) {
+      return {
+        ownerPrefix: owner.name,
+        primary: actor.name,
+      };
+    }
+  }
+  return { primary: actor.name };
+}
+
+/** 获取头像首字母 */
+export function getActorInitials(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return '?';
+  // 中文取首字，英文取首两个大写字母
+  const firstChar = trimmed[0] ?? '?';
+  if (/[\u4e00-\u9fa5]/.test(firstChar)) {
+    return firstChar;
+  }
+  const parts = trimmed.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`.toUpperCase();
+  }
+  return trimmed.slice(0, 2).toUpperCase();
+}
+
+/** 将 Diff 值转为可读简短文本 */
+export function formatDiffValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '空';
+  if (typeof value === 'boolean') return value ? '是' : '否';
+  if (typeof value === 'string') {
+    return value.length > 60 ? `${value.slice(0, 60)}…` : value;
+  }
+  if (typeof value === 'number') return String(value);
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '空列表';
+    return `[${value.length} 项]`;
+  }
+  try {
+    const str = JSON.stringify(value);
+    return str.length > 60 ? `${str.slice(0, 60)}…` : str;
+  } catch {
+    return String(value);
+  }
+}
+
+/** 一键复制文本到剪贴板 */
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // 降级到临时 textarea 方案
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      return true;
+    } catch {
+      return false;
+    } finally {
+      document.body.removeChild(ta);
+    }
+  }
+}
