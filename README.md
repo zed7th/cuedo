@@ -23,13 +23,10 @@
 git clone <your-cuedo-repo-url> cuedo
 cd cuedo
 
-# 复制环境变量模板（不填 LLM API Key 也可通过内置规则引擎开箱即用）
+# （可选）复制环境变量模板（不填 LLM API Key 也可通过内置规则引擎开箱即用）
 cp .env.example .env
 
-# 预先创建持久化数据目录（确保当前用户拥有写入权限）
-mkdir -p ./data
-
-# 一键构建并后台启动
+# 一键构建并后台启动（容器入口会自动创建 ./data 并修正权限）
 docker compose up -d --build
 ```
 

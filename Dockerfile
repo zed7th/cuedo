@@ -68,10 +68,11 @@ COPY --from=builder --chown=bun:bun /app/packages/server/src ./packages/server/s
 COPY --from=builder --chown=bun:bun /app/packages/web/dist ./packages/web/dist
 COPY --from=builder /tmp/cuedo /usr/local/bin/cuedo
 
-# 初始化数据持久化目录并确保非 root 用户 bun (uid 1000) 拥有完整读写权限
-RUN mkdir -p /app/data/blobs && chown -R bun:bun /app/data
-
-USER bun
+# 拷贝自动修权与降权入口脚本（默认由 root 修复挂载卷属主后通过 setpriv 降权为 bun）
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
+    && mkdir -p /app/data/blobs \
+    && chown -R bun:bun /app/data
 
 EXPOSE 3000
 VOLUME ["/app/data"]
@@ -80,4 +81,5 @@ VOLUME ["/app/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD bun -e "const port = process.env.CUEDO_PORT || '3000'; const res = await fetch('http://127.0.0.1:' + port + '/api/v1/health'); if (!res.ok) process.exit(1);"
 
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["bun", "packages/server/src/index.ts"]

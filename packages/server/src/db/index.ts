@@ -201,12 +201,41 @@ export function createDatabase(dbPath: string): { sqlite: Database; db: AppDb } 
     mkdirSync(dirname(dbPath), { recursive: true });
   }
 
-  const sqlite = new Database(dbPath, { create: true });
+  let sqlite: Database | undefined;
+  try {
+    sqlite = new Database(dbPath, { create: true });
 
-  // 按规格强制启用 WAL 模式、外键约束与并发写超时等待
-  sqlite.exec('PRAGMA journal_mode = WAL;');
-  sqlite.exec('PRAGMA foreign_keys = ON;');
-  sqlite.exec('PRAGMA busy_timeout = 5000;');
+    // 按规格强制启用 WAL 模式、外键约束与并发写超时等待
+    sqlite.exec('PRAGMA journal_mode = WAL;');
+    sqlite.exec('PRAGMA foreign_keys = ON;');
+    sqlite.exec('PRAGMA busy_timeout = 5000;');
+  } catch (err) {
+    if (sqlite) {
+      try {
+        sqlite.close();
+      } catch {
+        // 忽略关闭异常，保留原始初始化错误
+      }
+    }
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    const errno =
+      typeof err === 'object' && err !== null && 'errno' in err
+        ? (err as { errno?: unknown }).errno
+        : undefined;
+    if (code === 'SQLITE_CANTOPEN' || errno === 14) {
+      const uid =
+        typeof process.getuid === 'function' ? process.getuid() : 'unknown';
+      const gid =
+        typeof process.getgid === 'function' ? process.getgid() : 'unknown';
+      console.error(
+        `[CueDo DB] 无法打开 SQLite 数据库文件（SQLITE_CANTOPEN）：dbPath=${dbPath}, uid=${uid}, gid=${gid}。请检查数据目录及文件读写权限。`,
+      );
+    }
+    throw err;
+  }
 
   // 幂等建表与索引初始化
   sqlite.exec(INIT_SQL);
