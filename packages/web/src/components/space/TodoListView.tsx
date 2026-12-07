@@ -116,29 +116,11 @@ export function TodoListView({
           />
         )}
 
-        {/* Things 3 风格精致圆角勾选控件 */}
-        <button
-          type="button"
-          title={isDone ? '重新打开为 Todo' : '一键勾选完成 Done'}
-          onClick={(e) => {
-            e.stopPropagation();
-            void onChangeStatus(item, isDone ? 'todo' : 'done');
-          }}
-          className="mt-[2px] sm:mt-0 w-[15px] h-[15px] rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer"
-          style={{
-            backgroundColor: isDone ? 'var(--done-color)' : 'transparent',
-            border: isDone ? '1.5px solid var(--done-color)' : '1.5px solid var(--border-strong)',
-            color: '#ffffff',
-          }}
-        >
-          {isDone && <Check size={9.5} strokeWidth={3.2} />}
-        </button>
-
-        {/* 状态小圆点快切 */}
+        {/* 唯一交互状态圆点（点击弹出极简状态切换浮层，彻底告别双圆重影） */}
         <div className="shrink-0">
           <StatusQuickPicker
             status={item.status}
-            size={13.5}
+            size={14}
             onSelect={(next) => {
               void onChangeStatus(item, next);
             }}
@@ -153,9 +135,9 @@ export function TodoListView({
           {formatSeq(item.seq)}
         </span>
 
-        {/* 标题 + 内联轻进展 */}
+        {/* 标题 + 标签（单行不折断，杜绝末尾孤儿标签） + 内联轻进展 */}
         <div className="min-w-0 flex-1 pl-0.5">
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-nowrap min-w-0">
             {item.parent_seq && (
               <span
                 title={`父任务 ${formatSeq(item.parent_seq)}`}
@@ -169,7 +151,8 @@ export function TodoListView({
               </span>
             )}
             <span
-              className={`text-[13.5px] leading-[1.45] tracking-[-0.01em] ${
+              title={item.title}
+              className={`text-[13.5px] leading-[1.45] tracking-[-0.01em] truncate min-w-0 ${
                 isDone || isCanceled ? 'line-through opacity-50 font-normal' : 'font-medium'
               }`}
               style={{ color: 'var(--text-primary)' }}
@@ -177,10 +160,10 @@ export function TodoListView({
               {item.title}
             </span>
             <PriorityBadge priority={item.priority} compact />
-            {item.tags.slice(0, 3).map((tag) => (
+            {item.tags.slice(0, 2).map((tag) => (
               <span
                 key={tag}
-                className="rounded px-1.5 py-[2px] text-[11px] leading-none"
+                className="rounded px-1.5 py-[2px] text-[11px] leading-none shrink-0"
                 style={{
                   backgroundColor: 'var(--bg-subtle)',
                   color: 'var(--text-muted)',
@@ -189,6 +172,18 @@ export function TodoListView({
                 #{tag}
               </span>
             ))}
+            {item.tags.length > 2 && (
+              <span
+                title={item.tags.slice(2).map((t) => `#${t}`).join(' ')}
+                className="font-seq rounded px-1.5 py-[2px] text-[10.5px] leading-none shrink-0"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                +{item.tags.length - 2}
+              </span>
+            )}
           </div>
 
           {/* Cue 行或 Doing 行若有最新进展，以极柔和内联提示呈现 */}

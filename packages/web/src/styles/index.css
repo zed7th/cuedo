@@ -280,6 +280,7 @@ body,
   animation: scaleFadeIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@layer components {
 /* 极简输入框与柔和焦点环 */
 .cuedo-input {
   background-color: var(--bg-input);
@@ -539,4 +540,5 @@ body,
 
 .cuedo-markdown a:hover {
   text-decoration-color: currentColor;
+}
 }

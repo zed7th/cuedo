@@ -180,20 +180,13 @@ function KanbanCardSurface({
         </p>
       )}
 
-      {/* 底部极简一行元数据：#seq + 优先级点 + 标签微胶囊 + 双层徽章 + 附件/链接 */}
-      <div className="flex items-center justify-between gap-2 mt-3">
-        <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
-          <span
-            className="font-seq text-[11px] shrink-0 select-none"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {formatSeq(item.seq)}
-          </span>
-          <PriorityBadge priority={item.priority} dotOnly />
-          {item.tags.slice(0, 2).map((tag) => (
+      {/* 独立轻量标签行（保证每个标签完整可读，绝不被元数据压成 #a…） */}
+      {item.tags.length > 0 && (
+        <div className="flex items-center flex-wrap gap-1.5 mt-2.5">
+          {item.tags.slice(0, 3).map((tag) => (
             <span
               key={tag}
-              className="rounded px-1.5 py-[2px] text-[10.5px] leading-none truncate max-w-[80px]"
+              className="rounded px-1.5 py-[2px] text-[10.5px] leading-none shrink-0"
               style={{
                 backgroundColor: 'var(--bg-subtle)',
                 color: 'var(--text-muted)',
@@ -202,13 +195,38 @@ function KanbanCardSurface({
               #{tag}
             </span>
           ))}
+          {item.tags.length > 3 && (
+            <span
+              title={item.tags.slice(3).map((t) => `#${t}`).join(' ')}
+              className="font-seq rounded px-1.5 py-[2px] text-[10px] leading-none shrink-0"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              +{item.tags.length - 3}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* 底部极简一行元数据：左 #seq + 优先级点，右 链接/附件 + 截止日期 + 负责人徽章 */}
+      <div className="flex items-center justify-between gap-2 mt-2.5">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span
+            className="font-seq text-[11px] select-none"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {formatSeq(item.seq)}
+          </span>
+          <PriorityBadge priority={item.priority} dotOnly />
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
           {linkCount > 0 && (
             <span
               title={`${linkCount} 个产出链接`}
-              className="inline-flex items-center gap-0.5 font-seq text-[10.5px]"
+              className="inline-flex items-center gap-0.5 font-seq text-[10.5px] shrink-0"
               style={{ color: 'var(--text-muted)' }}
             >
               <ExternalLink size={10} />
@@ -218,7 +236,7 @@ function KanbanCardSurface({
           {attCount > 0 && (
             <span
               title={`${attCount} 个附件`}
-              className="inline-flex items-center gap-0.5 font-seq text-[10.5px]"
+              className="inline-flex items-center gap-0.5 font-seq text-[10.5px] shrink-0"
               style={{ color: 'var(--text-muted)' }}
             >
               <Paperclip size={10} />
@@ -227,7 +245,7 @@ function KanbanCardSurface({
           )}
           {due && item.status !== 'done' && (
             <span
-              className="inline-flex items-center gap-0.5 text-[10.5px]"
+              className="inline-flex items-center gap-0.5 text-[10.5px] shrink-0"
               style={{
                 color: due.overdue
                   ? 'var(--urgent-color)'

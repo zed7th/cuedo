@@ -39,9 +39,9 @@ export function ActorBadge({
     return (
       <span
         title={`${display.ownerPrefix ? `${display.ownerPrefix} 的 Agent：` : 'Agent：'}${actor.name} (@${actor.handle})`}
-        className={`inline-flex items-center gap-1 rounded-md select-none max-w-[172px] ${
-          size === 'xs' ? 'px-1.5 py-[2px] text-[11px]' : 'px-2 py-0.5 text-[12px]'
-        }`}
+        className={`inline-flex items-center gap-1 rounded-md select-none ${
+          showHandle ? 'max-w-full' : 'max-w-[200px]'
+        } ${size === 'xs' ? 'px-1.5 py-[2px] text-[11px]' : 'px-2 py-0.5 text-[12px]'}`}
         style={{
           backgroundColor: 'var(--bg-subtle)',
           border: '1px solid var(--border-subtle)',
@@ -66,7 +66,7 @@ export function ActorBadge({
           <span className="font-medium">{display.primary}</span>
         </span>
         {showHandle && (
-          <span className="font-seq text-[10.5px] truncate" style={{ color: 'var(--text-muted)' }}>
+          <span className="font-seq text-[10.5px] shrink-0" style={{ color: 'var(--text-muted)' }}>
             @{actor.handle}
           </span>
         )}
@@ -77,9 +77,9 @@ export function ActorBadge({
   return (
     <span
       title={`${actor.name} (@${actor.handle})`}
-      className={`inline-flex items-center gap-1.5 select-none max-w-[156px] ${
-        size === 'xs' ? 'text-[11.5px]' : 'text-[12.5px]'
-      }`}
+      className={`inline-flex items-center gap-1.5 select-none ${
+        showHandle ? 'max-w-full' : 'max-w-[180px]'
+      } ${size === 'xs' ? 'text-[11.5px]' : 'text-[12.5px]'}`}
       style={{ color: 'var(--text-secondary)' }}
     >
       <span
@@ -96,7 +96,7 @@ export function ActorBadge({
         {display.primary}
       </span>
       {showHandle && (
-        <span className="font-seq text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+        <span className="font-seq text-[11px] shrink-0" style={{ color: 'var(--text-muted)' }}>
           @{actor.handle}
         </span>
       )}

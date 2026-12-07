@@ -90,11 +90,13 @@ export function SpaceHeader({
     }
   }, [searchOpen]);
 
-  // 点击外部或按 Esc 关闭筛选 Popover
+  // 点击外部或按 Esc 关闭筛选 Popover（放行 Portal 下拉菜单内点击）
   useEffect(() => {
     if (!filterOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (filterPopoverRef.current && !filterPopoverRef.current.contains(e.target as Node)) {
+      const target = e.target as Element | null;
+      if (target?.closest?.('[data-cuedo-portal-menu]')) return;
+      if (filterPopoverRef.current && !filterPopoverRef.current.contains(target as Node)) {
         setFilterOpen(false);
       }
     };
