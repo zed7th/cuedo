@@ -24,7 +24,6 @@ export function InvitePage({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // 未登录用户支持“免邮箱直接注册加入”或“切换已有账号登录”
   const [mode, setMode] = useState<'register' | 'login'>('register');
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
@@ -101,7 +100,6 @@ export function InvitePage({
       return;
     }
 
-    // 已有账号：先登录再自动接受邀请
     setSubmitting(true);
     try {
       await api.login({ handle: cleanHandle, password });
@@ -116,36 +114,40 @@ export function InvitePage({
 
   return (
     <div
-      className="min-h-screen flex flex-col items-center justify-center px-4 py-10 relative"
-      style={{ backgroundColor: 'var(--bg-canvas)' }}
+      className="min-h-screen flex flex-col items-center justify-center px-4 py-12 relative"
+      style={{ backgroundColor: 'var(--bg-sidebar)' }}
     >
       <button
         type="button"
         onClick={onToggleTheme}
-        title={theme === 'light' ? '切换深色主题' : '切换亮色主题'}
-        className="fixed top-5 right-5 rounded-lg p-2 transition-colors cursor-pointer"
+        title={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
+        aria-label={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
+        className="fixed top-5 right-5 cuedo-icon-btn w-8 h-8"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-default)',
-          color: 'var(--text-secondary)',
+          boxShadow: 'var(--shadow-xs)',
         }}
       >
-        {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+        {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
       </button>
 
       <div className="w-full max-w-[420px] animate-fade-up">
-        <div className="flex flex-col items-center text-center mb-6">
+        <div className="flex flex-col items-center text-center mb-7">
           <div
-            className="w-11 h-11 rounded-xl flex items-center justify-center mb-3.5"
+            className="w-10 h-10 rounded-xl flex items-center justify-center mb-4"
             style={{
               backgroundColor: 'var(--accent-bg)',
               color: 'var(--cue-dot)',
               boxShadow: 'var(--shadow-sm)',
             }}
           >
-            <Zap size={20} className="fill-current" />
+            <Zap size={18} className="fill-current" />
           </div>
-          <h1 className="text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>
+          <h1
+            className="text-[18.5px] font-medium tracking-[-0.02em]"
+            style={{ color: 'var(--text-primary)' }}
+          >
             邀请加入 CueDo 空间
           </h1>
         </div>
@@ -159,7 +161,7 @@ export function InvitePage({
           }}
         >
           {loading ? (
-            <div className="py-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+            <div className="py-8 text-center text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
               正在校验邀请链接…
             </div>
           ) : loadError || !info || !info.valid || !info.space ? (
@@ -170,21 +172,16 @@ export function InvitePage({
               >
                 <AlertTriangle size={18} />
               </div>
-              <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+              <div className="text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>
                 邀请链接无效或已失效
               </div>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
                 {loadError ?? info?.reason ?? '该邀请链接可能已过期、用尽或被空间管理员吊销。'}
               </p>
               <button
                 type="button"
                 onClick={onGoHome}
-                className="mt-2 inline-flex items-center justify-center rounded-lg px-4 py-2 text-xs font-medium cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  border: '1px solid var(--border-default)',
-                  color: 'var(--text-primary)',
-                }}
+                className="cuedo-btn-secondary mt-2 inline-flex items-center justify-center px-4 py-2 text-[12.5px]"
               >
                 返回首页
               </button>
@@ -201,8 +198,11 @@ export function InvitePage({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Users size={15} style={{ color: 'var(--text-secondary)' }} className="shrink-0" />
-                    <span className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                    <Users size={14} style={{ color: 'var(--text-secondary)' }} className="shrink-0" />
+                    <span
+                      className="text-[14px] font-medium truncate"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
                       {info.space.name}
                     </span>
                   </div>
@@ -210,7 +210,7 @@ export function InvitePage({
                     className="rounded-full px-2 py-0.5 text-[11px] font-medium shrink-0"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
-                      border: '1px solid var(--border-default)',
+                      border: '1px solid var(--border-subtle)',
                       color: 'var(--text-secondary)',
                     }}
                   >
@@ -221,7 +221,10 @@ export function InvitePage({
                   /{info.space.slug}
                 </div>
                 {info.space.description && (
-                  <p className="text-xs mt-2 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  <p
+                    className="text-[12px] mt-2 leading-relaxed"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
                     {info.space.description}
                   </p>
                 )}
@@ -230,7 +233,7 @@ export function InvitePage({
               {info.already_authenticated ? (
                 <div className="space-y-3">
                   <div
-                    className="flex items-center gap-2 text-xs rounded-lg px-3 py-2"
+                    className="flex items-center gap-2 text-[12px] rounded-lg px-3 py-2"
                     style={{
                       backgroundColor: 'var(--done-bg)',
                       color: 'var(--done-color)',
@@ -242,7 +245,7 @@ export function InvitePage({
 
                   {error && (
                     <div
-                      className="rounded-lg px-3 py-2 text-xs"
+                      className="rounded-lg px-3 py-2 text-[12px]"
                       style={{
                         backgroundColor: 'var(--danger-bg)',
                         border: '1px solid var(--danger-border)',
@@ -257,21 +260,16 @@ export function InvitePage({
                     type="button"
                     disabled={submitting}
                     onClick={handleJoinAuthenticated}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium cursor-pointer disabled:opacity-60"
-                    style={{
-                      backgroundColor: 'var(--accent-bg)',
-                      color: 'var(--accent-fg)',
-                    }}
+                    className="cuedo-btn-primary w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-[13px]"
                   >
                     <span>{submitting ? '正在加入…' : `立即加入「${info.space.name}」`}</span>
-                    <ArrowRight size={15} />
+                    <ArrowRight size={14} />
                   </button>
                 </div>
               ) : (
                 <form onSubmit={handleUnauthenticatedSubmit} className="space-y-3.5">
-                  {/* 注册 / 已有账号切换 */}
                   <div
-                    className="grid grid-cols-2 rounded-lg p-0.5 text-xs"
+                    className="grid grid-cols-2 rounded-lg p-[2px] text-[12px]"
                     style={{
                       backgroundColor: 'var(--bg-subtle)',
                       border: '1px solid var(--border-subtle)',
@@ -283,7 +281,7 @@ export function InvitePage({
                         setMode('register');
                         setError(null);
                       }}
-                      className="rounded-md py-1.5 font-medium transition-colors cursor-pointer"
+                      className="rounded-md py-1.5 font-medium transition-all cursor-pointer"
                       style={{
                         backgroundColor: mode === 'register' ? 'var(--bg-surface)' : 'transparent',
                         color: mode === 'register' ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -298,7 +296,7 @@ export function InvitePage({
                         setMode('login');
                         setError(null);
                       }}
-                      className="rounded-md py-1.5 font-medium transition-colors cursor-pointer"
+                      className="rounded-md py-1.5 font-medium transition-all cursor-pointer"
                       style={{
                         backgroundColor: mode === 'login' ? 'var(--bg-surface)' : 'transparent',
                         color: mode === 'login' ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -311,7 +309,7 @@ export function InvitePage({
 
                   {mode === 'register' && (
                     <div>
-                      <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                      <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                         你的姓名
                       </label>
                       <input
@@ -320,13 +318,13 @@ export function InvitePage({
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="展示给协作成员的姓名"
-                        className="cuedo-input w-full px-3 py-2 text-sm"
+                        className="cuedo-input w-full px-3 py-2 text-[13px]"
                       />
                     </div>
                   )}
 
                   <div>
-                    <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                       登录账号（handle）
                     </label>
                     <input
@@ -335,12 +333,12 @@ export function InvitePage({
                       value={handle}
                       onChange={(e) => setHandle(e.target.value.toLowerCase())}
                       placeholder="例如 alice"
-                      className="cuedo-input w-full px-3 py-2 text-sm font-seq"
+                      className="cuedo-input w-full px-3 py-2 text-[13px] font-seq"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                       {mode === 'register' ? '设置密码' : '密码'}
                     </label>
                     <input
@@ -350,13 +348,13 @@ export function InvitePage({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={mode === 'register' ? '至少 8 位字符（无需邮箱验证）' : '输入密码'}
-                      className="cuedo-input w-full px-3 py-2 text-sm"
+                      className="cuedo-input w-full px-3 py-2 text-[13px]"
                     />
                   </div>
 
                   {error && (
                     <div
-                      className="rounded-lg px-3 py-2 text-xs"
+                      className="rounded-lg px-3 py-2 text-[12px]"
                       style={{
                         backgroundColor: 'var(--danger-bg)',
                         border: '1px solid var(--danger-border)',
@@ -370,11 +368,7 @@ export function InvitePage({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium cursor-pointer disabled:opacity-60"
-                    style={{
-                      backgroundColor: 'var(--accent-bg)',
-                      color: 'var(--accent-fg)',
-                    }}
+                    className="cuedo-btn-primary w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-[13px]"
                   >
                     <span>
                       {submitting
@@ -383,7 +377,7 @@ export function InvitePage({
                           ? '免邮箱注册并加入空间'
                           : '登录并加入空间'}
                     </span>
-                    <ArrowRight size={15} />
+                    <ArrowRight size={14} />
                   </button>
                 </form>
               )}

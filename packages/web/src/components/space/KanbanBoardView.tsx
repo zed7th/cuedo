@@ -7,6 +7,7 @@ import {
   type BoardColumn,
   type ItemStatus,
   type ItemWithRelations,
+  type SpaceMember,
 } from '@cuedo/shared';
 import {
   closestCorners,
@@ -27,18 +28,24 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Calendar, Check, ExternalLink, Paperclip, Zap } from 'lucide-react';
+import { Calendar, Check, ExternalLink, Paperclip, Plus } from 'lucide-react';
 import { formatDueDate, STATUS_META } from '../../lib/format.ts';
 import { ActorBadge } from '../ui/ActorBadge.tsx';
 import { PriorityBadge } from '../ui/PriorityBadge.tsx';
 import { StatusIcon } from '../ui/StatusBadge.tsx';
+import { SpaceEmptyState } from './SpaceEmptyState.tsx';
 
 interface KanbanBoardViewProps {
   items: ItemWithRelations[];
+  isFiltered: boolean;
+  members: SpaceMember[];
   selectedSeq: number | null;
   actorMap: Map<string, ActorSummary>;
   onSelectItem: (item: ItemWithRelations) => void;
   onMoveStatus: (item: ItemWithRelations, status: ItemStatus) => Promise<void>;
+  onResetFilters: () => void;
+  onSelectExample: (text: string) => void;
+  onQuickCreateInColumn: (column: BoardColumn) => void;
 }
 
 const COLUMN_PREFIX = 'col:';
@@ -53,7 +60,11 @@ interface CardProps {
   onQuickDone?: () => void;
 }
 
-/** 看板卡片内容（可复用于列内卡片与 DragOverlay 跟手浮卡） */
+/**
+ * Linear 级极简看板卡片
+ * - 纯净表面 + 头发丝细边 + 极细腻阴影，hover 微提亮
+ * - Cue 卡片以左侧 2px 暖琥珀 accent bar + 极柔和 1~2 行进展提示 + hover 显现柔和通过微按钮点题
+ */
 function KanbanCardSurface({
   item,
   selected,
@@ -74,24 +85,48 @@ function KanbanCardSurface({
   return (
     <div
       onClick={onClick}
-      className="group rounded-xl p-3 transition-all select-none"
+      className="group relative rounded-[10px] px-3.5 py-3 transition-all duration-150 select-none overflow-hidden"
       style={{
         backgroundColor: 'var(--bg-surface)',
         border: selected
-          ? '1px solid var(--text-secondary)'
-          : isCueColumn
-            ? '1px solid var(--cue-border)'
-            : '1px solid var(--border-default)',
-        boxShadow: isDraggingOverlay ? 'var(--shadow-md)' : 'var(--shadow-xs)',
+          ? '1px solid var(--border-strong)'
+          : '1px solid var(--border-default)',
+        boxShadow: isDraggingOverlay
+          ? 'var(--shadow-md)'
+          : selected
+            ? 'var(--shadow-sm)'
+            : 'var(--shadow-xs)',
+      }}
+      onMouseEnter={(e) => {
+        if (!isDraggingOverlay && !selected) {
+          e.currentTarget.style.borderColor = 'var(--border-strong)';
+          e.currentTarget.style.boxShadow = 'var(--shadow-sm)';
+        }
+      }}
+      onMouseLeave={(e) => {
+        if (!isDraggingOverlay && !selected) {
+          e.currentTarget.style.borderColor = 'var(--border-default)';
+          e.currentTarget.style.boxShadow = 'var(--shadow-xs)';
+        }
       }}
     >
-      {/* 顶行：短号 + 优先级 + Cue 一键通过 */}
-      <div className="flex items-center justify-between gap-2 mb-1.5">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="font-seq text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-            {formatSeq(item.seq)}
-          </span>
-          <PriorityBadge priority={item.priority} compact />
+      {/* Cue 卡片左侧极细 2px 暖琥珀 accent bar */}
+      {isCueColumn && (
+        <span
+          className="absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full"
+          style={{ backgroundColor: 'var(--cue-dot)' }}
+        />
+      )}
+
+      {/* 标题行（Cue 卡片右上角 hover 显现柔和通过微按钮） */}
+      <div className="flex items-start justify-between gap-2">
+        <div
+          className={`text-[13px] font-medium leading-[1.45] tracking-[-0.01em] line-clamp-2 flex-1 ${
+            item.status === 'done' ? 'line-through opacity-50 font-normal' : ''
+          }`}
+          style={{ color: 'var(--text-primary)' }}
+        >
+          {item.title}
         </div>
 
         {isCueColumn && onQuickDone && (
@@ -102,7 +137,7 @@ function KanbanCardSurface({
               e.stopPropagation();
               onQuickDone();
             }}
-            className="opacity-85 group-hover:opacity-100 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium cursor-pointer"
+            className="opacity-0 group-hover:opacity-100 focus:opacity-100 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-opacity cursor-pointer shrink-0"
             style={{
               backgroundColor: 'var(--done-bg)',
               color: 'var(--done-color)',
@@ -115,54 +150,50 @@ function KanbanCardSurface({
         )}
       </div>
 
-      {/* 标题 */}
-      <div
-        className={`text-[13px] font-medium leading-snug line-clamp-2 ${item.status === 'done' ? 'line-through opacity-65' : ''}`}
-        style={{ color: 'var(--text-primary)' }}
-      >
-        {item.title}
-      </div>
-
-      {/* Cue 列醒目展示呼叫对象与最新一句话进展 */}
+      {/* Cue 卡片内嵌极柔和 1~2 行进展提示 */}
       {isCueColumn && (cueTarget || item.snapshot.progress) && (
         <div
-          className="mt-2 rounded-lg px-2.5 py-1.5 text-[11.5px] leading-relaxed"
+          className="mt-2 rounded-md px-2 py-1.5 text-[11.5px] leading-[1.45]"
           style={{
             backgroundColor: 'var(--cue-bg)',
-            border: '1px solid var(--cue-border)',
-            color: 'var(--text-primary)',
+            color: 'var(--text-secondary)',
           }}
         >
           {cueTarget && (
-            <div className="font-medium text-[11px] mb-0.5" style={{ color: 'var(--cue-color)' }}>
-              Cue → @{cueTarget.handle}
-            </div>
+            <span className="font-seq text-[10.5px] mr-1.5" style={{ color: 'var(--cue-color)' }}>
+              @{cueTarget.handle}
+            </span>
           )}
           {item.snapshot.progress && (
-            <p className="line-clamp-2 m-0" style={{ color: 'var(--text-secondary)' }}>
-              {item.snapshot.progress}
-            </p>
+            <span className="line-clamp-2">{item.snapshot.progress}</span>
           )}
         </div>
       )}
 
-      {/* 非 Cue 列若有最新进展，轻度展示一行 */}
+      {/* 非 Cue 卡片若有最新进展，轻度展示一行 */}
       {!isCueColumn && item.snapshot.progress && (
         <p
-          className="mt-1.5 text-[11.5px] line-clamp-2 leading-snug"
+          className="mt-1.5 text-[11.5px] line-clamp-1 leading-snug m-0"
           style={{ color: 'var(--text-muted)' }}
         >
           {item.snapshot.progress}
         </p>
       )}
 
-      {/* 标签 */}
-      {item.tags.length > 0 && (
-        <div className="flex items-center flex-wrap gap-1 mt-2">
-          {item.tags.slice(0, 3).map((tag) => (
+      {/* 底部极简一行元数据：#seq + 优先级点 + 标签微胶囊 + 双层徽章 + 附件/链接 */}
+      <div className="flex items-center justify-between gap-2 mt-3">
+        <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+          <span
+            className="font-seq text-[11px] shrink-0 select-none"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {formatSeq(item.seq)}
+          </span>
+          <PriorityBadge priority={item.priority} dotOnly />
+          {item.tags.slice(0, 2).map((tag) => (
             <span
               key={tag}
-              className="rounded px-1.5 py-0.5 text-[10px] leading-none"
+              className="rounded px-1.5 py-[2px] text-[10.5px] leading-none truncate max-w-[80px]"
               style={{
                 backgroundColor: 'var(--bg-subtle)',
                 color: 'var(--text-muted)',
@@ -172,29 +203,31 @@ function KanbanCardSurface({
             </span>
           ))}
         </div>
-      )}
 
-      {/* 底行：负责人双徽章 + 产出/附件/截止 */}
-      <div className="flex items-center justify-between gap-2 mt-2.5 pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-        <div className="min-w-0">
-          <ActorBadge actor={item.assignee} actorMap={actorMap} size="xs" placeholder="未指派" />
-        </div>
-        <div className="flex items-center gap-2 shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+        <div className="flex items-center gap-2 shrink-0">
           {linkCount > 0 && (
-            <span className="inline-flex items-center gap-0.5 font-seq">
+            <span
+              title={`${linkCount} 个产出链接`}
+              className="inline-flex items-center gap-0.5 font-seq text-[10.5px]"
+              style={{ color: 'var(--text-muted)' }}
+            >
               <ExternalLink size={10} />
               {linkCount}
             </span>
           )}
           {attCount > 0 && (
-            <span className="inline-flex items-center gap-0.5 font-seq">
+            <span
+              title={`${attCount} 个附件`}
+              className="inline-flex items-center gap-0.5 font-seq text-[10.5px]"
+              style={{ color: 'var(--text-muted)' }}
+            >
               <Paperclip size={10} />
               {attCount}
             </span>
           )}
           {due && item.status !== 'done' && (
             <span
-              className="inline-flex items-center gap-0.5"
+              className="inline-flex items-center gap-0.5 text-[10.5px]"
               style={{
                 color: due.overdue
                   ? 'var(--urgent-color)'
@@ -207,6 +240,7 @@ function KanbanCardSurface({
               {due.text}
             </span>
           )}
+          <ActorBadge actor={item.assignee} actorMap={actorMap} size="xs" />
         </div>
       </div>
     </div>
@@ -237,7 +271,7 @@ function SortableKanbanCard({
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.35 : 1,
+    opacity: isDragging ? 0.32 : 1,
     cursor: isDragging ? 'grabbing' : 'pointer',
   };
 
@@ -255,7 +289,7 @@ function SortableKanbanCard({
   );
 }
 
-/** 单列 Droppable 容器 */
+/** Linear 级极轻通透单列容器（无厚重灰底盒、无静态虚线框，仅 isOver 拖拽悬停时亮起接收区） */
 function KanbanColumn({
   column,
   items,
@@ -263,6 +297,7 @@ function KanbanColumn({
   actorMap,
   onSelectItem,
   onQuickDone,
+  onQuickCreate,
 }: {
   column: BoardColumn;
   items: ItemWithRelations[];
@@ -270,6 +305,7 @@ function KanbanColumn({
   actorMap: Map<string, ActorSummary>;
   onSelectItem: (item: ItemWithRelations) => void;
   onQuickDone: (item: ItemWithRelations) => void;
+  onQuickCreate: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `${COLUMN_PREFIX}${column}`,
@@ -277,88 +313,67 @@ function KanbanColumn({
   });
 
   const isCue = column === 'cue';
+  const hasCueItems = isCue && items.length > 0;
   const meta = STATUS_META[column];
 
   return (
-    <div
-      ref={setNodeRef}
-      className="flex flex-col rounded-xl min-w-[264px] w-full h-fit max-h-full transition-colors overflow-hidden"
-      style={{
-        backgroundColor: isOver
-          ? isCue
-            ? 'var(--cue-bg-strong)'
-            : 'var(--bg-hover)'
-          : isCue
-            ? 'var(--cue-bg)'
-            : 'var(--bg-subtle)',
-        border: isOver
-          ? `1px solid ${isCue ? 'var(--cue-dot)' : 'var(--border-strong)'}`
-          : isCue
-            ? '1px solid var(--cue-border)'
-            : '1px solid var(--border-subtle)',
-      }}
-    >
-      {/* Cue 列顶部醒目琥珀金细信号条 */}
-      {isCue && (
-        <div
-          className="h-[2.5px] w-full shrink-0"
-          style={{ backgroundColor: 'var(--cue-dot)' }}
-        />
-      )}
-
-      {/* 列头 */}
-      <div className="flex items-center justify-between px-3 py-2.5 shrink-0">
-        <div className="flex items-center gap-2">
-          {isCue ? (
-            <Zap size={13} style={{ color: 'var(--cue-dot)', fill: 'var(--cue-dot)' }} />
-          ) : (
-            <StatusIcon status={column} size={13} pulse={false} />
-          )}
+    <div className="group/col flex flex-col min-w-[260px] h-full">
+      {/* 极轻列头：精致状态图标 + 名称 + 极淡数字 + hover 显现 + 快捷新建按钮 */}
+      <div className="flex items-center justify-between px-1.5 pb-2.5 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <StatusIcon status={column} size={13} pulse={hasCueItems} />
           <span
-            className="text-xs font-semibold tracking-wide"
-            style={{ color: isCue ? 'var(--cue-color)' : 'var(--text-primary)' }}
+            className="text-[12.5px] font-medium tracking-[-0.01em]"
+            style={{ color: hasCueItems ? 'var(--cue-color)' : 'var(--text-primary)' }}
           >
             {meta.label}
           </span>
+          <span
+            className="font-seq text-[11.5px] select-none"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {items.length}
+          </span>
         </div>
-        <span
-          className="font-seq text-[11px] font-medium px-1.5 py-0.5 rounded-full"
-          style={{
-            backgroundColor: isCue ? 'var(--bg-surface)' : 'var(--bg-surface)',
-            color: isCue ? 'var(--cue-color)' : 'var(--text-muted)',
-            border: `1px solid ${isCue ? 'var(--cue-border)' : 'var(--border-subtle)'}`,
-          }}
+
+        <button
+          type="button"
+          onClick={onQuickCreate}
+          title={`在 ${meta.label} 中快速新建`}
+          aria-label={`在 ${meta.label} 中快速新建`}
+          className="cuedo-icon-btn w-6 h-6 opacity-0 group-hover/col:opacity-100 focus:opacity-100 transition-opacity"
         >
-          {items.length}
-        </span>
+          <Plus size={13.5} />
+        </button>
       </div>
 
-      {/* 卡片列表 */}
+      {/* 通透列体：空列极净留白，仅在拖拽悬停 isOver 时呈现柔和接收区 */}
       <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-        <div className="px-2.5 pb-3 space-y-2 min-h-[140px]">
-          {items.length === 0 ? (
-            <div
-              className="rounded-lg py-7 px-3 text-center text-[11px]"
-              style={{
-                color: 'var(--text-muted)',
-                border: '1px dashed var(--border-default)',
-              }}
-            >
-              拖拽任务到此列
-            </div>
-          ) : (
-            items.map((item) => (
-              <SortableKanbanCard
-                key={item.id}
-                item={item}
-                selected={selectedSeq === item.seq}
-                actorMap={actorMap}
-                isCueColumn={isCue}
-                onSelect={() => onSelectItem(item)}
-                onQuickDone={() => onQuickDone(item)}
-              />
-            ))
-          )}
+        <div
+          ref={setNodeRef}
+          className="flex-1 rounded-xl p-1.5 -mx-1.5 space-y-2.5 transition-all duration-150 min-h-[260px]"
+          style={{
+            backgroundColor: isOver
+              ? isCue
+                ? 'var(--cue-bg)'
+                : 'var(--bg-subtle)'
+              : 'transparent',
+            border: isOver
+              ? `1px dashed ${isCue ? 'var(--cue-border)' : 'var(--border-strong)'}`
+              : '1px solid transparent',
+          }}
+        >
+          {items.map((item) => (
+            <SortableKanbanCard
+              key={item.id}
+              item={item}
+              selected={selectedSeq === item.seq}
+              actorMap={actorMap}
+              isCueColumn={isCue}
+              onSelect={() => onSelectItem(item)}
+              onQuickDone={() => onQuickDone(item)}
+            />
+          ))}
         </div>
       </SortableContext>
     </div>
@@ -368,10 +383,15 @@ function KanbanColumn({
 /** 4 列 Nano 看板（Todo / Doing / Cue / Done），支持 @dnd-kit 跨列平滑拖拽 */
 export function KanbanBoardView({
   items,
+  isFiltered,
+  members,
   selectedSeq,
   actorMap,
   onSelectItem,
   onMoveStatus,
+  onResetFilters,
+  onSelectExample,
+  onQuickCreateInColumn,
 }: KanbanBoardViewProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -416,6 +436,18 @@ export function KanbanBoardView({
   const activeItem = activeId ? (itemById.get(activeId) ?? null) : null;
   const canceledItems = items.filter((i) => i.status === 'canceled');
 
+  // 空间 0 任务（或筛选无结果）时直接呈现统一极简空态，绝不出现 4 个虚线框
+  if (items.length === 0) {
+    return (
+      <SpaceEmptyState
+        isFiltered={isFiltered}
+        members={members}
+        onResetFilters={onResetFilters}
+        onSelectExample={onSelectExample}
+      />
+    );
+  }
+
   const resolveColumnFromOverId = (overId: string): BoardColumn | null => {
     if (overId.startsWith(COLUMN_PREFIX)) {
       const col = overId.slice(COLUMN_PREFIX.length) as BoardColumn;
@@ -444,14 +476,14 @@ export function KanbanBoardView({
   };
 
   return (
-    <div className="pb-40">
+    <div className="min-h-full flex flex-col pb-36">
       <DndContext
         sensors={sensors}
         collisionDetection={closestCorners}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-start">
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
           {BOARD_COLUMNS.map((col) => (
             <KanbanColumn
               key={col}
@@ -463,13 +495,14 @@ export function KanbanBoardView({
               onQuickDone={(item) => {
                 void onMoveStatus(item, 'done');
               }}
+              onQuickCreate={() => onQuickCreateInColumn(col)}
             />
           ))}
         </div>
 
         <DragOverlay dropAnimation={null}>
           {activeItem && (
-            <div className="w-[280px] rotate-[1deg]">
+            <div className="w-[280px] rotate-[0.8deg]">
               <KanbanCardSurface
                 item={activeItem}
                 selected={false}
@@ -485,13 +518,10 @@ export function KanbanBoardView({
       {/* 开启显示已取消时在看板底部轻度展示 */}
       {canceledItems.length > 0 && (
         <div
-          className="mt-5 rounded-xl px-4 py-3"
-          style={{
-            backgroundColor: 'var(--bg-subtle)',
-            border: '1px solid var(--border-subtle)',
-          }}
+          className="mt-6 pt-4"
+          style={{ borderTop: '1px solid var(--border-subtle)' }}
         >
-          <div className="text-xs font-medium mb-2" style={{ color: 'var(--text-muted)' }}>
+          <div className="text-[11.5px] font-medium mb-2.5" style={{ color: 'var(--text-muted)' }}>
             已取消归档 ({canceledItems.length})
           </div>
           <div className="flex flex-wrap gap-2">
@@ -500,14 +530,14 @@ export function KanbanBoardView({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectItem(item)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs cursor-pointer line-through opacity-75"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] cursor-pointer line-through opacity-65 hover:opacity-100 transition-opacity"
                 style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  border: '1px solid var(--border-default)',
+                  backgroundColor: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-subtle)',
                   color: 'var(--text-secondary)',
                 }}
               >
-                <span className="font-seq">{formatSeq(item.seq)}</span>
+                <span className="font-seq text-[11px]">{formatSeq(item.seq)}</span>
                 <span>{item.title}</span>
               </button>
             ))}

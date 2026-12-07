@@ -75,7 +75,7 @@ export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalP
     >
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         <div>
-          <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+          <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
             空间名称
           </label>
           <input
@@ -86,16 +86,16 @@ export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalP
             value={name}
             onChange={(e) => handleNameChange(e.target.value)}
             placeholder="例如：核心研发、产品运营、个人杂记"
-            className="cuedo-input w-full px-3 py-2 text-sm"
+            className="cuedo-input w-full px-3 py-2 text-[13px]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+          <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
             短标识（Slug，用于 URL / CLI / MCP）
           </label>
           <div className="flex items-center gap-1.5">
-            <span className="text-xs font-seq" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-[12px] font-seq" style={{ color: 'var(--text-muted)' }}>
               /spaces/
             </span>
             <input
@@ -107,13 +107,13 @@ export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalP
                 setSlug(e.target.value.toLowerCase());
               }}
               placeholder="自动生成，如 core-dev"
-              className="cuedo-input flex-1 px-3 py-2 text-sm font-seq"
+              className="cuedo-input flex-1 px-3 py-2 text-[13px] font-seq"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+          <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
             简介（可选）
           </label>
           <textarea
@@ -122,13 +122,13 @@ export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalP
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="一句话描述这个空间的协作目标或范围"
-            className="cuedo-input w-full px-3 py-2 text-sm resize-none"
+            className="cuedo-input w-full px-3 py-2 text-[13px] resize-none"
           />
         </div>
 
         {error && (
           <div
-            className="rounded-lg px-3 py-2 text-xs"
+            className="rounded-lg px-3 py-2 text-[12px]"
             style={{
               backgroundColor: 'var(--danger-bg)',
               border: '1px solid var(--danger-border)',
@@ -143,23 +143,14 @@ export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalP
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-3.5 py-2 text-xs font-medium cursor-pointer"
-            style={{
-              backgroundColor: 'var(--bg-subtle)',
-              color: 'var(--text-secondary)',
-              border: '1px solid var(--border-default)',
-            }}
+            className="cuedo-btn-secondary px-3.5 py-2 text-[12.5px]"
           >
             取消
           </button>
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-lg px-4 py-2 text-xs font-medium cursor-pointer disabled:opacity-60"
-            style={{
-              backgroundColor: 'var(--accent-bg)',
-              color: 'var(--accent-fg)',
-            }}
+            className="cuedo-btn-primary px-4 py-2 text-[12.5px]"
           >
             {submitting ? '正在创建…' : '创建空间'}
           </button>

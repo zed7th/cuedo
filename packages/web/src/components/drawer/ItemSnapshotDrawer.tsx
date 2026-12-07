@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -26,6 +27,7 @@ import {
   type UpdateItemRequest,
 } from '@cuedo/shared';
 import {
+  Bot,
   Calendar,
   Check,
   ChevronDown,
@@ -50,6 +52,7 @@ import {
   Trash2,
   Undo2,
   Upload,
+  User,
   X,
   Zap,
 } from 'lucide-react';
@@ -69,9 +72,10 @@ import {
   STATUS_META,
 } from '../../lib/format.ts';
 import { ActorBadge } from '../ui/ActorBadge.tsx';
+import { CustomSelect, type SelectOption } from '../ui/CustomSelect.tsx';
 import { Lightbox } from '../ui/Lightbox.tsx';
 import { MarkdownView } from '../ui/MarkdownView.tsx';
-import { StatusBadge } from '../ui/StatusBadge.tsx';
+import { StatusIcon } from '../ui/StatusBadge.tsx';
 
 interface ItemSnapshotDrawerProps {
   spaceKey: string;
@@ -94,9 +98,10 @@ function LinkKindIcon({ kind }: { kind: ItemLinkKind }) {
 }
 
 /**
- * 右侧滑出“活快照抽屉（Living Snapshot Drawer）”
- * - 绝不做评论水楼，只呈现并编辑干净的活快照（body / notes / progress / links / attachments / Git Issue）
- * - 底部审计流水（Event）默认折叠，提供醒目的一键撤销（Undo）
+ * Linear Issue Detail 级右侧滑出“活快照抽屉（Living Snapshot Drawer）”
+ * - 干净 52px 顶栏 + 无框轻量两列键值属性区（全自定义下拉，零原生 select）
+ * - 清晰活快照分区（进展 / Markdown 说明 / 要点约束 / 产出链接 / 附件画廊 / Git 双向同步）
+ * - 底部审计流水（Event）默认折叠，提供一键原子回滚
  */
 export function ItemSnapshotDrawer({
   spaceKey,
@@ -157,7 +162,7 @@ export function ItemSnapshotDrawer({
   const [eventsLoading, setEventsLoading] = useState(false);
   const [undoBusy, setUndoBusy] = useState(false);
 
-  // 使用 ref 持有易变回调与编辑态，防止父组件重渲染或后台 SSE 静默刷新打断用户正在输入的草稿
+  // 使用 ref 持有易变回调与编辑态，避免后台 SSE 静默刷新打断用户输入
   const onCloseRef = useRef(onClose);
   const onNotifyRef = useRef(onNotify);
   const editingBodyRef = useRef(editingBody);
@@ -205,7 +210,6 @@ export function ItemSnapshotDrawer({
     }
   }, [spaceKey, seq]);
 
-  // 仅在切换具体任务（spaceKey / seq 变更）时重置抽屉内编辑态并拉取快照
   useEffect(() => {
     if (seq === null) {
       setItem(null);
@@ -219,7 +223,6 @@ export function ItemSnapshotDrawer({
     void loadItem(false);
   }, [seq, spaceKey, loadItem]);
 
-  // 外部 SSE 刷新或同任务更新（refreshToken > 0）时仅静默刷新快照，不打断用户当前编辑态
   const prevRefreshTokenRef = useRef(refreshToken);
   useEffect(() => {
     if (refreshToken === prevRefreshTokenRef.current) return;
@@ -228,14 +231,12 @@ export function ItemSnapshotDrawer({
     void loadItem(true);
   }, [refreshToken, seq, loadItem]);
 
-  // 展开审计流水时加载
   useEffect(() => {
     if (eventsOpen && seq !== null) {
       void loadEvents();
     }
   }, [eventsOpen, seq, refreshToken, loadEvents]);
 
-  // 获取当前空间 Git 集成配置，仅在抽屉打开或切换空间时拉取一次
   const isOpen = seq !== null;
   useEffect(() => {
     if (!isOpen) return;
@@ -257,7 +258,6 @@ export function ItemSnapshotDrawer({
     };
   }, [spaceKey, isOpen]);
 
-  // Esc 关闭抽屉（若灯箱打开则交给灯箱处理）
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -268,6 +268,95 @@ export function ItemSnapshotDrawer({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, lightboxId]);
+
+  // 自定义下拉菜单选项
+  const statusOptions: SelectOption<ItemStatus>[] = useMemo(
+    () =>
+      ITEM_STATUSES.map((s) => ({
+        value: s,
+        label: STATUS_META[s].label,
+        icon: <StatusIcon status={s} size={12} pulse={false} />,
+      })),
+    [],
+  );
+
+  const priorityOptions: SelectOption<ItemPriority>[] = useMemo(
+    () =>
+      ITEM_PRIORITIES.map((p) => ({
+        value: p,
+        label: PRIORITY_META[p].label,
+        icon: (
+          <span
+            className="w-1.5 h-1.5 rounded-full"
+            style={{
+              backgroundColor:
+                p === 'urgent'
+                  ? 'var(--urgent-color)'
+                  : p === 'low'
+                    ? 'var(--text-muted)'
+                    : 'var(--text-secondary)',
+            }}
+          />
+        ),
+      })),
+    [],
+  );
+
+  const memberSelectOptions: SelectOption<string>[] = useMemo(
+    () => [
+      { value: '', label: '未指派' },
+      ...members.map((m) => ({
+        value: m.actor_id,
+        label: m.actor.name,
+        sublabel: `@${m.actor.handle}`,
+        icon:
+          m.actor.kind === 'agent' ? (
+            <Bot size={12} style={{ color: 'var(--doing-color)' }} />
+          ) : (
+            <User size={12} style={{ color: 'var(--text-muted)' }} />
+          ),
+      })),
+    ],
+    [members],
+  );
+
+  const cueTargetOptions: SelectOption<string>[] = useMemo(
+    () => [
+      { value: '', label: '默认呼叫创建人' },
+      ...members.map((m) => ({
+        value: m.actor_id,
+        label: m.actor.name,
+        sublabel: `@${m.actor.handle}`,
+        icon:
+          m.actor.kind === 'agent' ? (
+            <Bot size={12} style={{ color: 'var(--doing-color)' }} />
+          ) : (
+            <User size={12} style={{ color: 'var(--text-muted)' }} />
+          ),
+      })),
+    ],
+    [members],
+  );
+
+  const linkKindOptions: SelectOption<ItemLinkKind>[] = useMemo(
+    () =>
+      ITEM_LINK_KINDS.map((k) => ({
+        value: k,
+        label: LINK_KIND_LABEL[k],
+        icon: <LinkKindIcon kind={k} />,
+      })),
+    [],
+  );
+
+  const gitIntegrationOptions: SelectOption<string>[] = useMemo(
+    () =>
+      gitIntegrations.map((g) => ({
+        value: g.id,
+        label: g.repo,
+        sublabel: g.provider.toUpperCase(),
+      })),
+    [gitIntegrations],
+  );
 
   if (seq === null) return null;
 
@@ -462,7 +551,7 @@ export function ItemSnapshotDrawer({
     }
   };
 
-  /** 一键撤销（不传 eventId 则撤销该任务最近一次可撤销变更） */
+  /** 一键撤销 */
   const handleUndo = async (eventId?: string) => {
     if (!item) return;
     setUndoBusy(true);
@@ -492,47 +581,44 @@ export function ItemSnapshotDrawer({
 
   return (
     <>
-      {/* 移动端轻遮罩（桌面端允许点击列表切换） */}
+      {/* 移动端轻遮罩 */}
       <div
         className="fixed inset-0 z-30 lg:hidden"
-        style={{ backgroundColor: 'var(--bg-overlay)' }}
+        style={{ backgroundColor: 'var(--bg-overlay)', backdropFilter: 'blur(2px)' }}
         onMouseDown={onClose}
       />
 
       <aside
         onPaste={handleDrawerPaste}
-        className="fixed top-0 right-0 bottom-0 z-40 w-full sm:w-[500px] lg:w-[540px] flex flex-col animate-drawer-in"
+        className="fixed top-0 right-0 bottom-0 z-40 w-full sm:w-[490px] lg:w-[520px] flex flex-col animate-drawer-in"
         style={{
           backgroundColor: 'var(--bg-surface)',
-          borderLeft: '1px solid var(--border-default)',
+          borderLeft: '1px solid var(--border-subtle)',
           boxShadow: 'var(--shadow-drawer)',
         }}
       >
-        {/* 抽屉顶栏 */}
+        {/* 顶栏（52px，干净克制） */}
         <div
-          className="flex items-center justify-between gap-2 px-5 h-13 shrink-0"
+          className="flex items-center justify-between gap-2 px-5 h-[52px] shrink-0"
           style={{ borderBottom: '1px solid var(--border-subtle)' }}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="font-seq text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            <span
+              className="font-seq text-[12.5px] font-medium"
+              style={{ color: 'var(--text-primary)' }}
+            >
               {formatSeq(seq)}
             </span>
             {item && (
               <>
-                <span
-                  className="font-seq text-[11px] px-1.5 py-0.5 rounded"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    color: 'var(--text-muted)',
-                  }}
-                >
+                <span style={{ color: 'var(--border-strong)' }}>·</span>
+                <span className="font-seq text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
                   v{item.version}
                 </span>
-                <StatusBadge status={item.status} compact />
               </>
             )}
             {saving && (
-              <Loader2 size={13} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
+              <Loader2 size={12.5} className="animate-spin ml-1" style={{ color: 'var(--text-muted)' }} />
             )}
           </div>
 
@@ -543,7 +629,7 @@ export function ItemSnapshotDrawer({
                   type="button"
                   disabled={saving}
                   onClick={() => void patchItem({ status: 'done' }, `已通过 ${formatSeq(item.seq)}`)}
-                  className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-medium cursor-pointer disabled:opacity-50"
                   style={{
                     backgroundColor: 'var(--done-bg)',
                     color: 'var(--done-color)',
@@ -551,18 +637,13 @@ export function ItemSnapshotDrawer({
                   }}
                 >
                   <Check size={12} strokeWidth={2.5} />
-                  <span>通过 Done</span>
+                  <span>通过</span>
                 </button>
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => void patchItem({ status: 'todo' }, '已退回 Todo')}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium cursor-pointer disabled:opacity-50"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    color: 'var(--text-secondary)',
-                    border: '1px solid var(--border-default)',
-                  }}
+                  className="cuedo-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-[12px]"
                 >
                   <RotateCcw size={11} />
                   <span>退回</span>
@@ -578,15 +659,15 @@ export function ItemSnapshotDrawer({
                     setCueTargetId(item.cue_to_id ?? item.creator_id);
                     setCuePanelOpen((v) => !v);
                   }}
-                  className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-colors"
                   style={{
                     backgroundColor: 'var(--cue-bg)',
                     color: 'var(--cue-color)',
                     border: '1px solid var(--cue-border)',
                   }}
                 >
-                  <Zap size={12} className="fill-current" />
-                  <span>Cue 呼叫</span>
+                  <Zap size={11.5} className="fill-current" />
+                  <span>Cue</span>
                 </button>
               )
             )}
@@ -595,30 +676,24 @@ export function ItemSnapshotDrawer({
               type="button"
               onClick={onClose}
               aria-label="关闭活快照抽屉"
-              className="rounded-md p-1.5 transition-colors cursor-pointer"
-              style={{ color: 'var(--text-muted)' }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-                e.currentTarget.style.color = 'var(--text-primary)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'transparent';
-                e.currentTarget.style.color = 'var(--text-muted)';
-              }}
+              className="cuedo-icon-btn w-7 h-7"
             >
-              <X size={16} />
+              <X size={15} />
             </button>
           </div>
         </div>
 
         {/* 抽屉内容滚动体 */}
         {loading && !item ? (
-          <div className="flex-1 flex items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
-            <Loader2 size={15} className="animate-spin mr-2" />
+          <div
+            className="flex-1 flex items-center justify-center text-[12.5px]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <Loader2 size={14} className="animate-spin mr-2" />
             正在读取活快照…
           </div>
         ) : !item ? null : (
-          <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+          <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
             {/* 快捷发起 Cue 折叠面板 */}
             {cuePanelOpen && (
               <form
@@ -630,17 +705,19 @@ export function ItemSnapshotDrawer({
                 }}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold flex items-center gap-1.5" style={{ color: 'var(--cue-color)' }}>
+                  <span
+                    className="text-[12px] font-medium flex items-center gap-1.5"
+                    style={{ color: 'var(--cue-color)' }}
+                  >
                     <Zap size={12} className="fill-current" />
                     发起 Cue 呼叫（交棒验收 / 拍板）
                   </span>
                   <button
                     type="button"
                     onClick={() => setCuePanelOpen(false)}
-                    className="cursor-pointer"
-                    style={{ color: 'var(--text-muted)' }}
+                    className="cuedo-icon-btn w-5 h-5"
                   >
-                    <X size={13} />
+                    <X size={12.5} />
                   </button>
                 </div>
                 <textarea
@@ -649,29 +726,20 @@ export function ItemSnapshotDrawer({
                   value={cueProgress}
                   onChange={(e) => setCueProgress(e.target.value)}
                   placeholder="写明待验收成果、PR 摘要或需要拍板的问题…"
-                  className="cuedo-input w-full px-3 py-2 text-xs resize-none"
+                  className="cuedo-input w-full px-3 py-2 text-[12.5px] resize-none"
                 />
                 <div className="flex items-center justify-between gap-2">
-                  <select
+                  <CustomSelect
                     value={cueTargetId}
-                    onChange={(e) => setCueTargetId(e.target.value)}
-                    className="cuedo-input px-2.5 py-1.5 text-xs flex-1"
-                  >
-                    <option value="">默认呼叫创建人</option>
-                    {members.map((m) => (
-                      <option key={m.actor_id} value={m.actor_id}>
-                        呼叫 {m.actor.name} (@{m.actor.handle})
-                      </option>
-                    ))}
-                  </select>
+                    options={cueTargetOptions}
+                    onChange={setCueTargetId}
+                    className="flex-1"
+                    ariaLabel="Cue 呼叫对象"
+                  />
                   <button
                     type="submit"
                     disabled={saving || !cueProgress.trim()}
-                    className="rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
-                    style={{
-                      backgroundColor: 'var(--accent-bg)',
-                      color: 'var(--accent-fg)',
-                    }}
+                    className="cuedo-btn-primary px-3.5 py-1.5 text-[12px] shrink-0"
                   >
                     确认 Cue
                   </button>
@@ -695,196 +763,210 @@ export function ItemSnapshotDrawer({
                   }
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.currentTarget.blur();
-                  }
+                  if (e.key === 'Enter') e.currentTarget.blur();
                 }}
-                className="w-full bg-transparent border-0 outline-none text-[17px] font-semibold leading-snug rounded px-1 -mx-1 transition-colors focus:ring-1"
+                className="w-full bg-transparent border-0 outline-none text-[17.5px] font-medium tracking-[-0.02em] leading-snug rounded-md px-1.5 py-0.5 -mx-1.5 transition-colors"
                 style={{ color: 'var(--text-primary)' }}
+                onFocus={(e) => {
+                  e.currentTarget.style.backgroundColor = 'var(--bg-subtle)';
+                }}
+                onBlurCapture={(e) => {
+                  e.currentTarget.style.backgroundColor = 'transparent';
+                }}
               />
-              <div className="flex items-center gap-3 mt-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                <span>
-                  由 {item.creator?.name ?? '成员'} 创建于 {formatRelativeTime(item.created_at)}
-                </span>
+              <div
+                className="flex items-center gap-2 mt-1.5 text-[11.5px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span>{item.creator?.name ?? '成员'} 创建于 {formatRelativeTime(item.created_at)}</span>
                 <span>·</span>
                 <span>更新于 {formatRelativeTime(item.updated_at)}</span>
               </div>
             </div>
 
-            {/* 2. 紧凑元数据网格 */}
+            {/* 2. Linear Issue Detail 级两列轻量键值属性区（全自定义无框控件） */}
             <div
-              className="rounded-xl p-3.5 grid grid-cols-2 gap-x-4 gap-y-3 text-xs"
+              className="py-3.5 space-y-2 text-[12.5px]"
               style={{
-                backgroundColor: 'var(--bg-subtle)',
-                border: '1px solid var(--border-subtle)',
+                borderTop: '1px solid var(--border-subtle)',
+                borderBottom: '1px solid var(--border-subtle)',
               }}
             >
-              {/* 状态 */}
-              <div>
-                <div className="text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                  状态
-                </div>
-                <select
-                  value={item.status}
-                  onChange={(e) => void patchItem({ status: e.target.value as ItemStatus })}
-                  className="cuedo-input w-full px-2 py-1 text-xs cursor-pointer"
-                >
-                  {ITEM_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {STATUS_META[s].label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* 优先级 */}
-              <div>
-                <div className="text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                  优先级
-                </div>
-                <select
-                  value={item.priority}
-                  onChange={(e) => void patchItem({ priority: e.target.value as ItemPriority })}
-                  className="cuedo-input w-full px-2 py-1 text-xs cursor-pointer"
-                >
-                  {ITEM_PRIORITIES.map((p) => (
-                    <option key={p} value={p}>
-                      {PRIORITY_META[p].label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* 负责人 */}
-              <div>
-                <div className="text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                  负责人（执行人）
-                </div>
-                <select
-                  value={item.assignee_id ?? ''}
-                  onChange={(e) =>
-                    void patchItem({ assignee_id: e.target.value ? e.target.value : null })
-                  }
-                  className="cuedo-input w-full px-2 py-1 text-xs cursor-pointer"
-                >
-                  <option value="">未指派</option>
-                  {members.map((m) => (
-                    <option key={m.actor_id} value={m.actor_id}>
-                      {m.actor.kind === 'agent' ? '🤖 ' : ''}
-                      {m.actor.name} (@{m.actor.handle})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* 截止日期 */}
-              <div>
-                <div className="text-[11px] mb-1 flex items-center justify-between" style={{ color: 'var(--text-muted)' }}>
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar size={10} />
-                    截止日期
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5">
+                {/* 状态 */}
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-[54px] shrink-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    状态
                   </span>
-                  {item.due_at && (
-                    <button
-                      type="button"
-                      onClick={() => void patchItem({ due_at: null })}
-                      className="text-[10px] hover:underline cursor-pointer"
-                    >
-                      清除
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="date"
-                  value={dateInputVal}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    void patchItem({
-                      due_at: val ? new Date(`${val}T23:59:59.000Z`).toISOString() : null,
-                    });
-                  }}
-                  className="cuedo-input w-full px-2 py-1 text-xs"
-                />
-              </div>
-
-              {/* Cue 呼叫对象（仅 Cue 状态时显示编辑） */}
-              {item.status === 'cue' && (
-                <div className="col-span-2">
-                  <div className="text-[11px] mb-1" style={{ color: 'var(--cue-color)' }}>
-                    Cue 呼叫对象（等待谁验收/拍板）
+                  <div className="flex-1 min-w-0">
+                    <CustomSelect
+                      variant="ghost"
+                      value={item.status}
+                      options={statusOptions}
+                      onChange={(val) => void patchItem({ status: val })}
+                      ariaLabel="任务状态"
+                    />
                   </div>
-                  <select
-                    value={item.cue_to_id ?? item.creator_id}
-                    onChange={(e) =>
-                      void patchItem({ cue_to_id: e.target.value ? e.target.value : null })
-                    }
-                    className="cuedo-input w-full px-2 py-1 text-xs cursor-pointer"
-                  >
-                    {members.map((m) => (
-                      <option key={m.actor_id} value={m.actor_id}>
-                        {m.actor.name} (@{m.actor.handle})
-                      </option>
-                    ))}
-                  </select>
                 </div>
-              )}
 
-      {/* 父任务关联（弱父子短号） */}
-              <div className="col-span-2 flex items-center justify-between gap-2 pt-1" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-                <span className="text-[11px] shrink-0" style={{ color: 'var(--text-muted)' }}>
-                  父任务短号
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {item.parent_seq && onSelectSeq && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectSeq(item.parent_seq!)}
-                      className="font-seq text-[11px] px-1.5 py-0.5 rounded hover:underline cursor-pointer"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        border: '1px solid var(--border-default)',
-                        color: 'var(--doing-color)',
+                {/* 优先级 */}
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-[54px] shrink-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    优先级
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <CustomSelect
+                      variant="ghost"
+                      value={item.priority}
+                      options={priorityOptions}
+                      onChange={(val) => void patchItem({ priority: val })}
+                      ariaLabel="任务优先级"
+                    />
+                  </div>
+                </div>
+
+                {/* 负责人 */}
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-[54px] shrink-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    负责人
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <CustomSelect
+                      variant="ghost"
+                      value={item.assignee_id ?? ''}
+                      options={memberSelectOptions}
+                      onChange={(val) => void patchItem({ assignee_id: val || null })}
+                      ariaLabel="负责人"
+                    />
+                  </div>
+                </div>
+
+                {/* 截止日期 */}
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-[54px] shrink-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    截止
+                  </span>
+                  <div className="flex-1 min-w-0 flex items-center gap-1">
+                    <label
+                      className="flex-1 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] transition-colors cursor-pointer"
+                      style={{ color: dateInputVal ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = 'transparent';
                       }}
                     >
-                      跳转 {formatSeq(item.parent_seq)}
-                    </button>
-                  )}
-                  <input
-                    type="text"
-                    value={parentSeqDraft}
-                    onChange={(e) => setParentSeqDraft(e.target.value.replace(/[^\d]/g, ''))}
-                    onBlur={() => {
-                      const trimmed = parentSeqDraft.trim();
-                      const nextNum = trimmed ? Number.parseInt(trimmed, 10) : null;
-                      if (nextNum === item.seq) {
-                        setParentSeqDraft(item.parent_seq ? String(item.parent_seq) : '');
-                        onNotify('error', '不能将任务自身设为父任务');
-                        return;
-                      }
-                      if (nextNum !== item.parent_seq) {
-                        void patchItem({ parent_seq: nextNum && nextNum > 0 ? nextNum : null });
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') e.currentTarget.blur();
-                    }}
-                    placeholder="留空或填数字如 12"
-                    className="cuedo-input w-28 px-2 py-0.5 text-[11px] font-seq text-right"
-                  />
+                      <Calendar size={12} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
+                      <input
+                        type="date"
+                        value={dateInputVal}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          void patchItem({
+                            due_at: val ? new Date(`${val}T23:59:59.000Z`).toISOString() : null,
+                          });
+                        }}
+                        className="w-full bg-transparent border-0 outline-none text-[12px] font-seq cursor-pointer"
+                        style={{ color: 'inherit' }}
+                      />
+                    </label>
+                    {item.due_at && (
+                      <button
+                        type="button"
+                        title="清除截止日期"
+                        onClick={() => void patchItem({ due_at: null })}
+                        className="cuedo-icon-btn w-5 h-5 shrink-0"
+                      >
+                        <X size={11} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Cue 呼叫对象（仅 Cue 状态时显示） */}
+                {item.status === 'cue' && (
+                  <div className="sm:col-span-2 flex items-center gap-2 min-w-0">
+                    <span className="w-[54px] shrink-0 text-[12px]" style={{ color: 'var(--cue-color)' }}>
+                      呼叫
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <CustomSelect
+                        variant="ghost"
+                        value={item.cue_to_id ?? item.creator_id}
+                        options={cueTargetOptions}
+                        onChange={(val) => void patchItem({ cue_to_id: val || null })}
+                        ariaLabel="Cue 呼叫对象"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 父任务短号 */}
+                <div className="sm:col-span-2 flex items-center gap-2 min-w-0">
+                  <span className="w-[54px] shrink-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    父任务
+                  </span>
+                  <div className="flex-1 flex items-center gap-2">
+                    {item.parent_seq && onSelectSeq && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectSeq(item.parent_seq!)}
+                        className="font-seq text-[11.5px] px-1.5 py-0.5 rounded-md hover:underline cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--bg-subtle)',
+                          color: 'var(--doing-color)',
+                        }}
+                      >
+                        {formatSeq(item.parent_seq)}
+                      </button>
+                    )}
+                    <input
+                      type="text"
+                      value={parentSeqDraft}
+                      onChange={(e) => setParentSeqDraft(e.target.value.replace(/[^\d]/g, ''))}
+                      onBlur={() => {
+                        const trimmed = parentSeqDraft.trim();
+                        const nextNum = trimmed ? Number.parseInt(trimmed, 10) : null;
+                        if (nextNum === item.seq) {
+                          setParentSeqDraft(item.parent_seq ? String(item.parent_seq) : '');
+                          onNotify('error', '不能将任务自身设为父任务');
+                          return;
+                        }
+                        if (nextNum !== item.parent_seq) {
+                          void patchItem({ parent_seq: nextNum && nextNum > 0 ? nextNum : null });
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.currentTarget.blur();
+                      }}
+                      placeholder="无（输入短号数字如 12）"
+                      className="w-40 bg-transparent border-0 outline-none rounded-md px-2 py-1 text-[12px] font-seq transition-colors"
+                      style={{ color: 'var(--text-primary)' }}
+                      onFocus={(e) => {
+                        e.currentTarget.style.backgroundColor = 'var(--bg-subtle)';
+                      }}
+                      onBlurCapture={(e) => {
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
 
               {/* 标签行 */}
-              <div className="col-span-2 pt-1" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-                <div className="flex items-center flex-wrap gap-1.5">
-                  <Tag size={11} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
+              <div className="flex items-start gap-2 pt-1">
+                <span className="w-[54px] shrink-0 text-[12px] pt-1" style={{ color: 'var(--text-muted)' }}>
+                  标签
+                </span>
+                <div className="flex-1 flex items-center flex-wrap gap-1.5">
                   {item.tags.map((t) => (
                     <span
                       key={t}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]"
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px]"
                       style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        border: '1px solid var(--border-default)',
+                        backgroundColor: 'var(--bg-subtle)',
+                        border: '1px solid var(--border-subtle)',
                         color: 'var(--text-secondary)',
                       }}
                     >
@@ -892,7 +974,7 @@ export function ItemSnapshotDrawer({
                       <button
                         type="button"
                         onClick={() => void patchItem({ tags_remove: [t] })}
-                        className="opacity-60 hover:opacity-100 cursor-pointer"
+                        className="opacity-55 hover:opacity-100 cursor-pointer"
                         aria-label={`移除标签 ${t}`}
                       >
                         <X size={10} />
@@ -923,18 +1005,26 @@ export function ItemSnapshotDrawer({
                           setAddingTag(false);
                         }}
                         placeholder="输入标签回车"
-                        className="cuedo-input w-24 px-1.5 py-0.5 text-[11px]"
+                        className="cuedo-input w-24 px-2 py-0.5 text-[11.5px]"
                       />
                     </form>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setAddingTag(true)}
-                      className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] transition-colors cursor-pointer"
                       style={{ color: 'var(--text-muted)' }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+                        e.currentTarget.style.color = 'var(--text-primary)';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                        e.currentTarget.style.color = 'var(--text-muted)';
+                      }}
                     >
-                      <Plus size={11} />
-                      <span>标签</span>
+                      <Tag size={10.5} />
+                      <span>添加标签</span>
                     </button>
                   )}
                 </div>
@@ -943,9 +1033,9 @@ export function ItemSnapshotDrawer({
 
             {/* 3. 最新一句话进展（progress） */}
             <section>
-              <div className="flex items-center justify-between mb-1.5">
-                <h3 className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                  最新一句话进展
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  最新进展
                 </h3>
                 {!editingProgress && (
                   <button
@@ -954,7 +1044,7 @@ export function ItemSnapshotDrawer({
                       setProgressDraft(item.snapshot.progress ?? '');
                       setEditingProgress(true);
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11.5px] cursor-pointer transition-colors"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     <Pencil size={11} />
@@ -971,13 +1061,13 @@ export function ItemSnapshotDrawer({
                     value={progressDraft}
                     onChange={(e) => setProgressDraft(e.target.value)}
                     placeholder="用一句话记录当前最新进度、PR 状态或待确认事项…"
-                    className="cuedo-input w-full px-3 py-2 text-xs resize-none"
+                    className="cuedo-input w-full px-3 py-2 text-[12.5px] resize-none"
                   />
                   <div className="flex items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => setEditingProgress(false)}
-                      className="rounded-md px-2.5 py-1 text-xs cursor-pointer"
+                      className="rounded-md px-2.5 py-1 text-[12px] cursor-pointer"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       取消
@@ -988,8 +1078,7 @@ export function ItemSnapshotDrawer({
                         void patchItem({ progress: progressDraft.trim() || null });
                         setEditingProgress(false);
                       }}
-                      className="rounded-md px-3 py-1 text-xs font-medium cursor-pointer"
-                      style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
+                      className="cuedo-btn-primary px-3 py-1 text-[12px]"
                     >
                       保存
                     </button>
@@ -1001,22 +1090,30 @@ export function ItemSnapshotDrawer({
                     setProgressDraft(item.snapshot.progress ?? '');
                     setEditingProgress(true);
                   }}
-                  className="rounded-xl px-3.5 py-2.5 text-xs leading-relaxed cursor-text transition-colors"
+                  className="relative rounded-xl px-3.5 py-2.5 text-[12.5px] leading-relaxed cursor-text transition-colors overflow-hidden"
                   style={{
                     backgroundColor: item.status === 'cue' ? 'var(--cue-bg)' : 'var(--bg-subtle)',
                     border: `1px solid ${item.status === 'cue' ? 'var(--cue-border)' : 'var(--border-subtle)'}`,
                     color: item.snapshot.progress ? 'var(--text-primary)' : 'var(--text-muted)',
                   }}
                 >
-                  {item.snapshot.progress || '点击记录一句话最新进展…'}
+                  {item.status === 'cue' && (
+                    <span
+                      className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full"
+                      style={{ backgroundColor: 'var(--cue-dot)' }}
+                    />
+                  )}
+                  <span className={item.status === 'cue' ? 'pl-1 block' : 'block'}>
+                    {item.snapshot.progress || '点击记录一句话最新进展…'}
+                  </span>
                 </div>
               )}
             </section>
 
-            {/* 4. 目标与说明（body - Markdown 预览与一键切换编辑） */}
+            {/* 4. 目标与说明（body - Markdown） */}
             <section>
-              <div className="flex items-center justify-between mb-1.5">
-                <h3 className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                   目标与说明
                 </h3>
                 {!editingBody && (
@@ -1026,11 +1123,11 @@ export function ItemSnapshotDrawer({
                       setBodyDraft(item.snapshot.body);
                       setEditingBody(true);
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11.5px] cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     <Pencil size={11} />
-                    <span>编辑 Markdown</span>
+                    <span>编辑</span>
                   </button>
                 )}
               </div>
@@ -1049,7 +1146,7 @@ export function ItemSnapshotDrawer({
                       }
                     }}
                     placeholder="支持简洁 Markdown：标题、列表、代码块、链接…"
-                    className="cuedo-input w-full px-3 py-2.5 text-xs font-seq leading-relaxed resize-y"
+                    className="cuedo-input w-full px-3 py-2.5 text-[12.5px] font-seq leading-relaxed resize-y"
                   />
                   <div className="flex items-center justify-between">
                     <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
@@ -1059,7 +1156,7 @@ export function ItemSnapshotDrawer({
                       <button
                         type="button"
                         onClick={() => setEditingBody(false)}
-                        className="rounded-md px-2.5 py-1 text-xs cursor-pointer"
+                        className="rounded-md px-2.5 py-1 text-[12px] cursor-pointer"
                         style={{ color: 'var(--text-muted)' }}
                       >
                         取消
@@ -1070,8 +1167,7 @@ export function ItemSnapshotDrawer({
                           void patchItem({ body: bodyDraft });
                           setEditingBody(false);
                         }}
-                        className="rounded-md px-3 py-1 text-xs font-medium cursor-pointer"
-                        style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
+                        className="cuedo-btn-primary px-3 py-1 text-[12px]"
                       >
                         保存说明
                       </button>
@@ -1095,11 +1191,16 @@ export function ItemSnapshotDrawer({
               )}
             </section>
 
-            {/* 5. 要点 / 约束（notes[]） */}
+            {/* 5. 要点与约束（notes[]） */}
             <section>
-              <div className="flex items-center justify-between mb-1.5">
-                <h3 className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                  要点与约束 ({item.snapshot.notes.length})
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  要点与约束
+                  {item.snapshot.notes.length > 0 && (
+                    <span className="font-seq ml-1.5" style={{ color: 'var(--text-muted)' }}>
+                      {item.snapshot.notes.length}
+                    </span>
+                  )}
                 </h3>
               </div>
 
@@ -1107,16 +1208,16 @@ export function ItemSnapshotDrawer({
                 {item.snapshot.notes.map((note, idx) => (
                   <div
                     key={`${idx}-${note}`}
-                    className="group flex items-start justify-between gap-2 rounded-lg px-3 py-2 text-xs"
+                    className="group flex items-start justify-between gap-2 rounded-lg px-3 py-2 text-[12.5px]"
                     style={{
                       backgroundColor: 'var(--bg-subtle)',
                       border: '1px solid var(--border-subtle)',
                     }}
                   >
-                    <div className="flex items-start gap-2 min-w-0">
+                    <div className="flex items-start gap-2.5 min-w-0">
                       <span
-                        className="mt-1 w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: 'var(--border-strong)' }}
+                        className="mt-[7px] w-1 h-1 rounded-full shrink-0"
+                        style={{ backgroundColor: 'var(--text-muted)' }}
                       />
                       <span className="leading-relaxed" style={{ color: 'var(--text-primary)' }}>
                         {note}
@@ -1126,10 +1227,9 @@ export function ItemSnapshotDrawer({
                       type="button"
                       title="删除此要点"
                       onClick={() => void patchItem({ remove_notes: [note] })}
-                      className="opacity-0 group-hover:opacity-100 rounded p-0.5 transition-opacity cursor-pointer shrink-0"
-                      style={{ color: 'var(--text-muted)' }}
+                      className="opacity-0 group-hover:opacity-100 cuedo-icon-btn w-5 h-5 shrink-0"
                     >
-                      <X size={12} />
+                      <X size={11.5} />
                     </button>
                   </div>
                 ))}
@@ -1142,21 +1242,17 @@ export function ItemSnapshotDrawer({
                     void patchItem({ add_notes: [trimmed] });
                     setNoteInput('');
                   }}
-                  className="flex items-center gap-2"
+                  className="flex items-center gap-2 pt-0.5"
                 >
                   <input
                     type="text"
                     value={noteInput}
                     onChange={(e) => setNoteInput(e.target.value)}
                     placeholder="+ 添加一条约束、避坑点或验收标准（回车保存）"
-                    className="cuedo-input flex-1 px-3 py-1.5 text-xs"
+                    className="cuedo-input flex-1 px-3 py-1.5 text-[12px]"
                   />
                   {noteInput.trim() && (
-                    <button
-                      type="submit"
-                      className="rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer"
-                      style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
-                    >
+                    <button type="submit" className="cuedo-btn-primary px-3 py-1.5 text-[12px]">
                       添加
                     </button>
                   )}
@@ -1166,50 +1262,55 @@ export function ItemSnapshotDrawer({
 
             {/* 6. 产出链接（links[]） */}
             <section>
-              <div className="flex items-center justify-between mb-1.5">
-                <h3 className="text-xs font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
+              <div className="flex items-center justify-between mb-2">
+                <h3
+                  className="text-[12px] font-medium flex items-center gap-1.5"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
                   <Link2 size={12} />
-                  产出链接 ({item.snapshot.links.length})
+                  <span>产出链接</span>
+                  {item.snapshot.links.length > 0 && (
+                    <span className="font-seq" style={{ color: 'var(--text-muted)' }}>
+                      {item.snapshot.links.length}
+                    </span>
+                  )}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setAddingLink((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11.5px] cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <Plus size={12} />
-                  <span>添加链接</span>
+                  <span>添加</span>
                 </button>
               </div>
 
               {addingLink && (
                 <form
                   onSubmit={handleAddLink}
-                  className="mb-2.5 rounded-xl p-3 space-y-2"
+                  className="mb-2.5 rounded-xl p-3 space-y-2 animate-fade-up"
                   style={{
                     backgroundColor: 'var(--bg-subtle)',
-                    border: '1px solid var(--border-default)',
+                    border: '1px solid var(--border-subtle)',
                   }}
                 >
                   <div className="flex items-center gap-2">
-                    <select
+                    <CustomSelect
                       value={linkKind}
-                      onChange={(e) => setLinkKind(e.target.value as ItemLinkKind)}
-                      className="cuedo-input px-2 py-1.5 text-xs"
-                    >
-                      {ITEM_LINK_KINDS.map((k) => (
-                        <option key={k} value={k}>
-                          {LINK_KIND_LABEL[k]}
-                        </option>
-                      ))}
-                    </select>
+                      options={linkKindOptions}
+                      onChange={setLinkKind}
+                      menuWidthClass="min-w-[110px]"
+                      className="w-[96px] shrink-0"
+                      ariaLabel="链接类型"
+                    />
                     <input
                       type="text"
                       required
                       value={linkUri}
                       onChange={(e) => setLinkUri(e.target.value)}
                       placeholder="URL、PR 链接、Commit 或文件路径"
-                      className="cuedo-input flex-1 px-2.5 py-1.5 text-xs font-seq"
+                      className="cuedo-input flex-1 px-2.5 py-1.5 text-[12px] font-seq"
                     />
                   </div>
                   <div className="flex items-center gap-2">
@@ -1218,13 +1319,9 @@ export function ItemSnapshotDrawer({
                       value={linkLabel}
                       onChange={(e) => setLinkLabel(e.target.value)}
                       placeholder="展示标题（可选，留空自动推断）"
-                      className="cuedo-input flex-1 px-2.5 py-1.5 text-xs"
+                      className="cuedo-input flex-1 px-2.5 py-1.5 text-[12px]"
                     />
-                    <button
-                      type="submit"
-                      className="rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer"
-                      style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
-                    >
+                    <button type="submit" className="cuedo-btn-primary px-3 py-1.5 text-[12px]">
                       保存
                     </button>
                   </div>
@@ -1232,7 +1329,7 @@ export function ItemSnapshotDrawer({
               )}
 
               {item.snapshot.links.length === 0 ? (
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                   暂无关联 PR、Commit、文件或外链。
                 </div>
               ) : (
@@ -1242,7 +1339,7 @@ export function ItemSnapshotDrawer({
                     return (
                       <div
                         key={`${lk.kind}-${lk.uri}`}
-                        className="group flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs"
+                        className="group flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[12px]"
                         style={{
                           backgroundColor: 'var(--bg-subtle)',
                           border: '1px solid var(--border-subtle)',
@@ -1251,7 +1348,7 @@ export function ItemSnapshotDrawer({
                         <div className="flex items-center gap-2 min-w-0">
                           <LinkKindIcon kind={lk.kind} />
                           <span
-                            className="text-[10px] font-seq uppercase px-1.5 py-0.5 rounded shrink-0"
+                            className="text-[10px] font-seq uppercase px-1.5 py-[2px] rounded shrink-0"
                             style={{
                               backgroundColor: 'var(--bg-surface)',
                               color: 'var(--text-muted)',
@@ -1272,7 +1369,10 @@ export function ItemSnapshotDrawer({
                               <ExternalLink size={11} className="shrink-0" />
                             </a>
                           ) : (
-                            <span className="truncate font-seq" style={{ color: 'var(--text-primary)' }}>
+                            <span
+                              className="truncate font-seq"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
                               {lk.label}
                             </span>
                           )}
@@ -1281,10 +1381,9 @@ export function ItemSnapshotDrawer({
                           type="button"
                           title="移除链接"
                           onClick={() => void patchItem({ remove_link_uris: [lk.uri] })}
-                          className="opacity-0 group-hover:opacity-100 rounded p-0.5 cursor-pointer shrink-0"
-                          style={{ color: 'var(--text-muted)' }}
+                          className="opacity-0 group-hover:opacity-100 cuedo-icon-btn w-5 h-5 shrink-0"
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={11.5} />
                         </button>
                       </div>
                     );
@@ -1293,12 +1392,20 @@ export function ItemSnapshotDrawer({
               )}
             </section>
 
-            {/* 7. 附件画廊（支持拖拽上传、点击上传、Cmd+V 贴图、灯箱放大与视频流式播放） */}
+            {/* 7. 附件画廊 */}
             <section>
-              <div className="flex items-center justify-between mb-1.5">
-                <h3 className="text-xs font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
+              <div className="flex items-center justify-between mb-2">
+                <h3
+                  className="text-[12px] font-medium flex items-center gap-1.5"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
                   <Paperclip size={12} />
-                  附件画廊 ({attachments.length})
+                  <span>附件</span>
+                  {attachments.length > 0 && (
+                    <span className="font-seq" style={{ color: 'var(--text-muted)' }}>
+                      {attachments.length}
+                    </span>
+                  )}
                 </h3>
                 <div>
                   <input
@@ -1316,7 +1423,7 @@ export function ItemSnapshotDrawer({
                     type="button"
                     disabled={uploadingAtt}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 text-[11px] cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1 text-[11.5px] cursor-pointer disabled:opacity-50"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     <Upload size={11} />
@@ -1335,12 +1442,14 @@ export function ItemSnapshotDrawer({
                 className="rounded-xl p-2.5 transition-colors"
                 style={{
                   backgroundColor: dragOverAtt ? 'var(--doing-bg)' : 'var(--bg-canvas)',
-                  border: `1px dashed ${dragOverAtt ? 'var(--doing-color)' : 'var(--border-default)'}`,
+                  border: dragOverAtt
+                    ? '1px dashed var(--doing-color)'
+                    : '1px solid var(--border-subtle)',
                 }}
               >
                 {attachments.length === 0 ? (
-                  <div className="py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                    拖拽文件到此处，或聚焦抽屉按 <span className="font-seq">Cmd+V</span> 直接粘贴截图
+                  <div className="py-4 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    拖拽文件到此处，或聚焦抽屉按 <span className="font-seq">Cmd+V</span> 粘贴截图
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -1353,7 +1462,7 @@ export function ItemSnapshotDrawer({
                           className="group relative rounded-lg overflow-hidden cursor-pointer"
                           style={{
                             backgroundColor: 'var(--bg-surface)',
-                            border: '1px solid var(--border-default)',
+                            border: '1px solid var(--border-subtle)',
                           }}
                           onClick={() => setLightboxId(att.id)}
                         >
@@ -1369,12 +1478,15 @@ export function ItemSnapshotDrawer({
                                 <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
                                   <Play size={14} className="fill-current ml-0.5" />
                                 </span>
-                                <span className="text-[10px] text-white/75">点击播放视频</span>
+                                <span className="text-[10px] text-white/75">播放视频</span>
                               </div>
                             ) : (
                               <div className="flex flex-col items-center gap-1 text-center px-2">
-                                <FileIcon size={20} style={{ color: 'var(--text-muted)' }} />
-                                <span className="text-[10px] font-seq" style={{ color: 'var(--text-muted)' }}>
+                                <FileIcon size={18} style={{ color: 'var(--text-muted)' }} />
+                                <span
+                                  className="text-[10px] font-seq"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
                                   {formatBytes(att.size_bytes)}
                                 </span>
                               </div>
@@ -1418,7 +1530,7 @@ export function ItemSnapshotDrawer({
               </div>
             </section>
 
-            {/* 8. Git Issue 绑定卡片 */}
+            {/* 8. Git Issue 双向同步 */}
             <section
               className="rounded-xl p-3.5"
               style={{
@@ -1427,15 +1539,18 @@ export function ItemSnapshotDrawer({
               }}
             >
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
+                <h3
+                  className="text-[12px] font-medium flex items-center gap-1.5"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
                   <GitBranch size={12} />
-                  Git Issue 双向同步
+                  <span>Git Issue 双向同步</span>
                 </h3>
                 {gitIntegrations.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setGitPanelOpen((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[11px] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11.5px] cursor-pointer"
                     style={{ color: 'var(--doing-color)' }}
                   >
                     <Plus size={11} />
@@ -1447,41 +1562,51 @@ export function ItemSnapshotDrawer({
               {gitPanelOpen && gitIntegrations.length > 0 && (
                 <form
                   onSubmit={handleGitBindSubmit}
-                  className="mb-3 rounded-lg p-3 space-y-2.5"
+                  className="mb-3 rounded-xl p-3 space-y-2.5 animate-fade-up"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     border: '1px solid var(--border-default)',
                   }}
                 >
-                  <select
+                  <CustomSelect
                     value={selectedGitId}
-                    onChange={(e) => setSelectedGitId(e.target.value)}
-                    className="cuedo-input w-full px-2.5 py-1.5 text-xs"
-                  >
-                    {gitIntegrations.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        [{g.provider}] {g.repo}
-                      </option>
-                    ))}
-                  </select>
+                    options={gitIntegrationOptions}
+                    onChange={setSelectedGitId}
+                    ariaLabel="选择 Git 仓库"
+                  />
 
-                  <div className="flex items-center gap-2 text-xs">
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        checked={gitMode === 'create'}
-                        onChange={() => setGitMode('create')}
-                      />
-                      <span>一键推送新建远程 Issue</span>
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        checked={gitMode === 'bind'}
-                        onChange={() => setGitMode('bind')}
-                      />
-                      <span>绑定已有编号</span>
-                    </label>
+                  {/* 精致分段切换（替代原生 radio） */}
+                  <div
+                    className="grid grid-cols-2 rounded-lg p-[2px] text-[11.5px]"
+                    style={{
+                      backgroundColor: 'var(--bg-subtle)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setGitMode('create')}
+                      className="rounded-md py-1 font-medium transition-all cursor-pointer"
+                      style={{
+                        backgroundColor: gitMode === 'create' ? 'var(--bg-surface)' : 'transparent',
+                        color: gitMode === 'create' ? 'var(--text-primary)' : 'var(--text-muted)',
+                        boxShadow: gitMode === 'create' ? 'var(--shadow-xs)' : 'none',
+                      }}
+                    >
+                      推送新建 Issue
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGitMode('bind')}
+                      className="rounded-md py-1 font-medium transition-all cursor-pointer"
+                      style={{
+                        backgroundColor: gitMode === 'bind' ? 'var(--bg-surface)' : 'transparent',
+                        color: gitMode === 'bind' ? 'var(--text-primary)' : 'var(--text-muted)',
+                        boxShadow: gitMode === 'bind' ? 'var(--shadow-xs)' : 'none',
+                      }}
+                    >
+                      绑定已有编号
+                    </button>
                   </div>
 
                   {gitMode === 'bind' && (
@@ -1491,7 +1616,7 @@ export function ItemSnapshotDrawer({
                       value={externalIssueId}
                       onChange={(e) => setExternalIssueId(e.target.value)}
                       placeholder="输入 Issue 编号，如 128"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-xs font-seq"
+                      className="cuedo-input w-full px-2.5 py-1.5 text-[12px] font-seq"
                     />
                   )}
 
@@ -1499,7 +1624,7 @@ export function ItemSnapshotDrawer({
                     <button
                       type="button"
                       onClick={() => setGitPanelOpen(false)}
-                      className="rounded px-2.5 py-1 text-xs cursor-pointer"
+                      className="rounded px-2.5 py-1 text-[12px] cursor-pointer"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       取消
@@ -1507,8 +1632,7 @@ export function ItemSnapshotDrawer({
                     <button
                       type="submit"
                       disabled={gitBusy}
-                      className="rounded-md px-3 py-1 text-xs font-medium cursor-pointer disabled:opacity-50"
-                      style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
+                      className="cuedo-btn-primary px-3 py-1 text-[12px]"
                     >
                       {gitBusy ? '处理中…' : gitMode === 'create' ? '推送新建' : '确认绑定'}
                     </button>
@@ -1517,7 +1641,7 @@ export function ItemSnapshotDrawer({
               )}
 
               {externalLinks.length === 0 ? (
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                   {gitIntegrations.length > 0
                     ? '尚未关联 Git Issue，点击右上角即可一键推送或绑定。'
                     : '空间尚未绑定 Git 仓库，可在「空间设置 → Git 同步」中配置。'}
@@ -1527,10 +1651,10 @@ export function ItemSnapshotDrawer({
                   {externalLinks.map((ext) => (
                     <div
                       key={ext.id}
-                      className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[12px]"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
-                        border: '1px solid var(--border-default)',
+                        border: '1px solid var(--border-subtle)',
                       }}
                     >
                       <div className="min-w-0">
@@ -1541,7 +1665,10 @@ export function ItemSnapshotDrawer({
                           className="font-medium inline-flex items-center gap-1.5 hover:underline"
                           style={{ color: 'var(--text-primary)' }}
                         >
-                          <span className="uppercase text-[10px] font-seq" style={{ color: 'var(--text-muted)' }}>
+                          <span
+                            className="uppercase text-[10px] font-seq"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
                             {ext.provider}
                           </span>
                           <span className="font-seq truncate">
@@ -1549,7 +1676,7 @@ export function ItemSnapshotDrawer({
                           </span>
                           <ExternalLink size={11} />
                         </a>
-                        <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        <div className="text-[10.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
                           上次同步：{formatRelativeTime(ext.last_synced_at)}
                         </div>
                       </div>
@@ -1559,14 +1686,9 @@ export function ItemSnapshotDrawer({
                           disabled={gitBusy}
                           title="手动触发双向同步"
                           onClick={() => void handleSyncGitLink(ext.id)}
-                          className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] cursor-pointer disabled:opacity-50"
-                          style={{
-                            backgroundColor: 'var(--bg-subtle)',
-                            border: '1px solid var(--border-default)',
-                            color: 'var(--text-secondary)',
-                          }}
+                          className="cuedo-btn-secondary inline-flex items-center gap-1 px-2 py-1 text-[11px]"
                         >
-                          <RefreshCw size={11} className={gitBusy ? 'animate-spin' : ''} />
+                          <RefreshCw size={10.5} className={gitBusy ? 'animate-spin' : ''} />
                           <span>同步</span>
                         </button>
                         <button
@@ -1574,10 +1696,9 @@ export function ItemSnapshotDrawer({
                           disabled={gitBusy}
                           title="解除绑定"
                           onClick={() => void handleUnbindGitLink(ext.id)}
-                          className="rounded p-1 cursor-pointer disabled:opacity-50"
-                          style={{ color: 'var(--text-muted)' }}
+                          className="cuedo-icon-btn w-6 h-6"
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={11.5} />
                         </button>
                       </div>
                     </div>
@@ -1586,18 +1707,18 @@ export function ItemSnapshotDrawer({
               )}
             </section>
 
-            {/* 9. 默认折叠的审计流水（Event）+ 醒目一键撤销 */}
+            {/* 9. 默认折叠的审计流水与一键撤销 */}
             <section
               className="rounded-xl overflow-hidden"
               style={{
-                border: '1px solid var(--border-default)',
+                border: '1px solid var(--border-subtle)',
                 backgroundColor: 'var(--bg-canvas)',
               }}
             >
               <button
                 type="button"
                 onClick={() => setEventsOpen((v) => !v)}
-                className="w-full flex items-center justify-between px-4 py-2.5 text-xs cursor-pointer"
+                className="w-full flex items-center justify-between px-3.5 py-2.5 text-[12px] cursor-pointer transition-colors"
                 style={{
                   backgroundColor: 'var(--bg-subtle)',
                   color: 'var(--text-secondary)',
@@ -1605,8 +1726,8 @@ export function ItemSnapshotDrawer({
               >
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   {eventsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                  <History size={13} />
-                  <span>审计流水与一键撤销（默认折叠）</span>
+                  <History size={12.5} />
+                  <span>审计流水与撤销</span>
                 </span>
                 <span className="font-seq text-[11px]" style={{ color: 'var(--text-muted)' }}>
                   v{item.version}
@@ -1614,66 +1735,70 @@ export function ItemSnapshotDrawer({
               </button>
 
               {eventsOpen && (
-                <div className="p-4 space-y-3.5">
-                  {/* 醒目一键撤销按钮 */}
+                <div className="p-3.5 space-y-3">
                   <div
-                    className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5"
+                    className="flex items-center justify-between gap-3 rounded-lg px-3 py-2"
                     style={{
                       backgroundColor: 'var(--bg-subtle)',
-                      border: '1px solid var(--border-default)',
+                      border: '1px solid var(--border-subtle)',
                     }}
                   >
-                    <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                      基于 <span className="font-seq">prev_state</span> 完整原子回滚最近一次变更
+                    <div className="text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+                      原子回滚最近一次快照变更
                     </div>
                     <button
                       type="button"
                       disabled={undoBusy || item.version <= 1}
                       onClick={() => void handleUndo()}
-                      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer shrink-0 disabled:opacity-45"
-                      style={{
-                        backgroundColor: 'var(--accent-bg)',
-                        color: 'var(--accent-fg)',
-                      }}
+                      className="cuedo-btn-primary inline-flex items-center gap-1.5 px-2.5 py-1 text-[11.5px] shrink-0"
                     >
-                      <Undo2 size={12} />
-                      <span>{undoBusy ? '撤销中…' : '一键撤销最近变更'}</span>
+                      <Undo2 size={11.5} />
+                      <span>{undoBusy ? '撤销中…' : '一键撤销'}</span>
                     </button>
                   </div>
 
                   {eventsLoading ? (
-                    <div className="py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <div
+                      className="py-4 text-center text-[12px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
                       正在加载事件时间轴…
                     </div>
                   ) : events.length === 0 ? (
-                    <div className="py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <div
+                      className="py-4 text-center text-[12px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
                       暂无审计记录
                     </div>
                   ) : (
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       {events.map((ev) => {
                         const diffEntries = Object.entries(ev.diff);
                         return (
                           <div
                             key={ev.id}
-                            className="rounded-lg p-3 text-xs space-y-1.5"
+                            className="rounded-lg p-3 text-[12px] space-y-1.5"
                             style={{
                               backgroundColor: 'var(--bg-surface)',
                               border: '1px solid var(--border-subtle)',
                             }}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                                 <ActorBadge
                                   actor={ev.actor ?? actorMap.get(ev.actor_id)}
                                   actorMap={actorMap}
                                   size="xs"
                                 />
-                                <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                                <span
+                                  className="font-medium"
+                                  style={{ color: 'var(--text-primary)' }}
+                                >
                                   {EVENT_TYPE_LABEL[ev.type]}
                                 </span>
                                 <span
-                                  className="rounded px-1.5 py-0.5 text-[10px]"
+                                  className="rounded px-1.5 py-[1px] text-[10px]"
                                   style={{
                                     backgroundColor: 'var(--bg-subtle)',
                                     color: 'var(--text-muted)',
@@ -1681,7 +1806,10 @@ export function ItemSnapshotDrawer({
                                 >
                                   {EVENT_SOURCE_LABEL[ev.source]}
                                 </span>
-                                <span className="font-seq text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                                <span
+                                  className="font-seq text-[10.5px]"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
                                   v{ev.item_version}
                                 </span>
                               </div>
@@ -1696,7 +1824,7 @@ export function ItemSnapshotDrawer({
 
                             {ev.raw_input && (
                               <div
-                                className="text-[11px] italic px-2 py-1 rounded"
+                                className="text-[11.5px] px-2.5 py-1 rounded-md"
                                 style={{
                                   backgroundColor: 'var(--bg-subtle)',
                                   color: 'var(--text-secondary)',
@@ -1713,11 +1841,11 @@ export function ItemSnapshotDrawer({
                                     key={field}
                                     className="text-[11px] flex items-baseline gap-1.5 flex-wrap"
                                   >
-                                    <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                    <span style={{ color: 'var(--text-secondary)' }}>
                                       {DIFF_FIELD_LABEL[field] ?? field}:
                                     </span>
                                     <span
-                                      className="line-through opacity-65"
+                                      className="line-through opacity-55"
                                       style={{ color: 'var(--text-muted)' }}
                                     >
                                       {formatDiffValue(change.from)}
@@ -1732,7 +1860,7 @@ export function ItemSnapshotDrawer({
                             )}
 
                             {ev.prev_state && (
-                              <div className="pt-1 flex justify-end">
+                              <div className="pt-0.5 flex justify-end">
                                 <button
                                   type="button"
                                   disabled={undoBusy}
@@ -1740,8 +1868,8 @@ export function ItemSnapshotDrawer({
                                   className="inline-flex items-center gap-1 text-[11px] hover:underline cursor-pointer disabled:opacity-45"
                                   style={{ color: 'var(--doing-color)' }}
                                 >
-                                  <Undo2 size={11} />
-                                  <span>回滚此步变更</span>
+                                  <Undo2 size={10.5} />
+                                  <span>回滚此步</span>
                                 </button>
                               </div>
                             )}
@@ -1757,7 +1885,7 @@ export function ItemSnapshotDrawer({
         )}
       </aside>
 
-      {/* 全屏附件灯箱（支持图片放大、视频流式播放、左右切换、删除） */}
+      {/* 全屏附件灯箱 */}
       <Lightbox
         attachments={attachments}
         activeId={lightboxId}

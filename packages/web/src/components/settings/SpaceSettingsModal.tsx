@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   DEFAULT_WEBHOOK_EVENTS,
   EVENT_TYPES,
@@ -19,6 +19,7 @@ import {
   type WebhookDelivery,
 } from '@cuedo/shared';
 import {
+  Bot,
   Check,
   Copy,
   GitBranch,
@@ -28,6 +29,7 @@ import {
   Send,
   Settings2,
   Trash2,
+  User,
   UserPlus,
   Users,
   Webhook as WebhookIcon,
@@ -35,6 +37,8 @@ import {
 import { api, ApiClientError } from '../../lib/api.ts';
 import { copyToClipboard, EVENT_TYPE_LABEL, formatDateTime, formatRelativeTime } from '../../lib/format.ts';
 import { ActorBadge } from '../ui/ActorBadge.tsx';
+import { CustomCheckbox } from '../ui/CustomCheckbox.tsx';
+import { CustomSelect, type SelectOption } from '../ui/CustomSelect.tsx';
 import { Modal } from '../ui/Modal.tsx';
 
 interface SpaceSettingsModalProps {
@@ -57,7 +61,22 @@ const SYNC_DIRECTION_LABELS: Record<SyncDirection, string> = {
   push_only: '仅向 Git 推送',
 };
 
-/** 空间设置弹窗：基础信息、成员管理、免 SMTP 邀请链接、Git 仓库同步、Outgoing Webhook */
+const ROLE_OPTIONS: SelectOption<SpaceRole>[] = [
+  { value: 'member', label: 'Member', sublabel: '协作成员' },
+  { value: 'owner', label: 'Owner', sublabel: '管理员' },
+];
+
+const GIT_PROVIDER_OPTIONS: SelectOption<GitProvider>[] = GIT_PROVIDERS.map((p) => ({
+  value: p,
+  label: p.toUpperCase(),
+}));
+
+const SYNC_DIRECTION_OPTIONS: SelectOption<SyncDirection>[] = SYNC_DIRECTIONS.map((d) => ({
+  value: d,
+  label: SYNC_DIRECTION_LABELS[d],
+}));
+
+/** 空间设置弹窗：成员管理、免 SMTP 邀请链接、Git 仓库同步、Outgoing Webhook、空间信息 */
 export function SpaceSettingsModal({
   open,
   space,
@@ -116,7 +135,7 @@ export function SpaceSettingsModal({
   const [expandedWhId, setExpandedWhId] = useState<string | null>(null);
   const [deliveries, setDeliveries] = useState<Record<string, WebhookDelivery[]>>({});
 
-  // 仅在弹窗从关闭转为打开或切换不同 Space 时初始化表单，避免 SSE 刷新重置正在编辑的草稿与刚生成的 Webhook Secret
+  // 仅在弹窗打开或切换不同 Space 时重置表单草稿
   const spaceRef = useRef(space);
   spaceRef.current = space;
   const prevOpenSpaceRef = useRef<{ open: boolean; id: string }>({ open: false, id: '' });
@@ -270,7 +289,10 @@ export function SpaceSettingsModal({
     setMemberBusy(true);
     try {
       await api.removeSpaceMember(space.slug, member.actor_id);
-      onNotify('success', member.actor_id === currentActor.id ? '已退出该空间' : `已移除 ${member.actor.name}`);
+      onNotify(
+        'success',
+        member.actor_id === currentActor.id ? '已退出该空间' : `已移除 ${member.actor.name}`,
+      );
       if (member.actor_id === currentActor.id) {
         onClose();
         onDeleted();
@@ -421,8 +443,21 @@ export function SpaceSettingsModal({
     }
   };
 
-  const memberIds = new Set(members.map((m) => m.actor_id));
-  const candidateActors = allActors.filter((a) => !memberIds.has(a.id));
+  const candidateActorOptions: SelectOption<string>[] = useMemo(() => {
+    const memberIds = new Set(members.map((m) => m.actor_id));
+    const candidates = allActors.filter((a) => !memberIds.has(a.id));
+    return candidates.map((a) => ({
+      value: a.id,
+      label: a.name,
+      sublabel: `@${a.handle}`,
+      icon:
+        a.kind === 'agent' ? (
+          <Bot size={12} style={{ color: 'var(--doing-color)' }} />
+        ) : (
+          <User size={12} style={{ color: 'var(--text-muted)' }} />
+        ),
+    }));
+  }, [allActors, members]);
 
   const tabs: { id: SettingsTab; label: string; icon: typeof Users; ownerOnly?: boolean }[] = [
     { id: 'members', label: '成员管理', icon: Users },
@@ -437,12 +472,12 @@ export function SpaceSettingsModal({
       open={open}
       onClose={onClose}
       title={`空间设置 · ${space.name}`}
-      subtitle={`/${space.slug} · ${space.member_count} 名成员 · 你的角色：${isOwner ? 'Owner' : 'Member'}`}
+      subtitle={`/${space.slug} · ${space.member_count} 名成员 · 角色：${isOwner ? 'Owner' : 'Member'}`}
       maxWidthClass="max-w-3xl"
     >
-      {/* 顶部 Tab 导航 */}
+      {/* 顶部清爽 Tab 导航 */}
       <div
-        className="flex items-center gap-1 px-5 pt-2 overflow-x-auto shrink-0"
+        className="flex items-center gap-1 px-5 pt-1.5 overflow-x-auto shrink-0"
         style={{ borderBottom: '1px solid var(--border-subtle)' }}
       >
         {tabs
@@ -455,13 +490,13 @@ export function SpaceSettingsModal({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-[12.5px] font-medium border-b-[1.5px] transition-colors cursor-pointer shrink-0 -mb-px"
                 style={{
                   borderColor: active ? 'var(--text-primary)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-muted)',
                 }}
               >
-                <Icon size={13} />
+                <Icon size={13} strokeWidth={1.85} />
                 <span>{t.label}</span>
               </button>
             );
@@ -482,36 +517,31 @@ export function SpaceSettingsModal({
                 }}
               >
                 <UserPlus size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
-                <select
+                <CustomSelect
                   value={selectedActorId}
-                  onChange={(e) => setSelectedActorId(e.target.value)}
-                  className="cuedo-input flex-1 min-w-[200px] px-2.5 py-1.5 text-xs"
-                >
-                  <option value="">
-                    {candidateActors.length > 0
+                  options={candidateActorOptions}
+                  onChange={setSelectedActorId}
+                  placeholder={
+                    candidateActorOptions.length > 0
                       ? '选择已有用户或外部 Agent 加入此空间…'
-                      : '暂无可拉入的站内成员（可用邀请链接邀请新成员）'}
-                  </option>
-                  {candidateActors.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.kind === 'agent' ? '🤖 [Agent] ' : '👤 '}
-                      {a.name} (@{a.handle})
-                    </option>
-                  ))}
-                </select>
-                <select
+                      : '暂无可拉入的站内成员（可使用邀请链接）'
+                  }
+                  disabled={candidateActorOptions.length === 0}
+                  className="flex-1 min-w-[200px]"
+                  ariaLabel="选择站内成员或 Agent"
+                />
+                <CustomSelect
                   value={addMemberRole}
-                  onChange={(e) => setAddMemberRole(e.target.value as SpaceRole)}
-                  className="cuedo-input px-2.5 py-1.5 text-xs"
-                >
-                  <option value="member">Member</option>
-                  <option value="owner">Owner</option>
-                </select>
+                  options={ROLE_OPTIONS}
+                  onChange={setAddMemberRole}
+                  menuWidthClass="min-w-[140px]"
+                  className="w-[116px]"
+                  ariaLabel="新增成员角色"
+                />
                 <button
                   type="submit"
                   disabled={!selectedActorId || memberBusy}
-                  className="rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-45"
-                  style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
+                  className="cuedo-btn-primary px-3.5 py-1.5 text-[12px]"
                 >
                   拉入空间
                 </button>
@@ -521,8 +551,8 @@ export function SpaceSettingsModal({
             <div
               className="rounded-xl overflow-hidden divide-y"
               style={{
-                border: '1px solid var(--border-default)',
-                borderColor: 'var(--border-default)',
+                border: '1px solid var(--border-subtle)',
+                borderColor: 'var(--border-subtle)',
               }}
             >
               {members.map((m) => {
@@ -530,14 +560,14 @@ export function SpaceSettingsModal({
                 return (
                   <div
                     key={m.actor_id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-[12.5px]"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <ActorBadge actor={m.actor} actorMap={actorMap} showHandle />
                       {isSelf && (
                         <span
-                          className="rounded px-1.5 py-0.5 text-[10px]"
+                          className="rounded px-1.5 py-[1px] text-[10px]"
                           style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-muted)' }}
                         >
                           我
@@ -547,19 +577,18 @@ export function SpaceSettingsModal({
 
                     <div className="flex items-center gap-2 shrink-0">
                       {isOwner ? (
-                        <select
+                        <CustomSelect
                           value={m.role}
+                          options={ROLE_OPTIONS}
                           disabled={memberBusy}
-                          onChange={(e) =>
-                            void handleChangeMemberRole(m.actor_id, e.target.value as SpaceRole)
-                          }
-                          className="cuedo-input px-2 py-1 text-xs cursor-pointer"
-                        >
-                          <option value="owner">Owner</option>
-                          <option value="member">Member</option>
-                        </select>
+                          onChange={(role) => void handleChangeMemberRole(m.actor_id, role)}
+                          align="right"
+                          menuWidthClass="min-w-[140px]"
+                          className="w-[104px]"
+                          ariaLabel="修改成员角色"
+                        />
                       ) : (
-                        <span className="font-seq text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <span className="font-seq text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
                           {m.role}
                         </span>
                       )}
@@ -570,7 +599,7 @@ export function SpaceSettingsModal({
                           disabled={memberBusy}
                           onClick={() => void handleRemoveMember(m)}
                           title={isSelf ? '退出此空间' : '移除成员'}
-                          className="rounded-md px-2 py-1 text-[11px] cursor-pointer disabled:opacity-45"
+                          className="rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
                           style={{
                             color: 'var(--danger-color)',
                             backgroundColor: 'var(--danger-bg)',
@@ -598,28 +627,26 @@ export function SpaceSettingsModal({
                 border: '1px solid var(--border-subtle)',
               }}
             >
-              <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
                 生成免邮箱验证的邀请链接
               </div>
-              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                 将链接通过微信、飞书或 Slack 发给协作者，打开后无需配置 SMTP 即可直接注册并加入当前空间。
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                  <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
                     加入角色
                   </label>
-                  <select
+                  <CustomSelect
                     value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value as SpaceRole)}
-                    className="cuedo-input w-full px-2.5 py-1.5 text-xs"
-                  >
-                    <option value="member">协作成员 (Member)</option>
-                    <option value="owner">管理员 (Owner)</option>
-                  </select>
+                    options={ROLE_OPTIONS}
+                    onChange={setInviteRole}
+                    ariaLabel="邀请链接角色"
+                  />
                 </div>
                 <div>
-                  <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                  <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
                     使用次数上限（留空不限）
                   </label>
                   <input
@@ -629,11 +656,11 @@ export function SpaceSettingsModal({
                     value={inviteMaxUses}
                     onChange={(e) => setInviteMaxUses(e.target.value)}
                     placeholder="例如 5"
-                    className="cuedo-input w-full px-2.5 py-1.5 text-xs font-seq"
+                    className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                  <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
                     有效期（小时，留空永久）
                   </label>
                   <input
@@ -643,15 +670,14 @@ export function SpaceSettingsModal({
                     value={inviteExpiresHours}
                     onChange={(e) => setInviteExpiresHours(e.target.value)}
                     placeholder="168 (7 天)"
-                    className="cuedo-input w-full px-2.5 py-1.5 text-xs font-seq"
+                    className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
                   />
                 </div>
               </div>
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
+                  className="cuedo-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px]"
                 >
                   <Plus size={13} />
                   <span>生成并复制邀请链接</span>
@@ -660,11 +686,11 @@ export function SpaceSettingsModal({
             </form>
 
             {invitesLoading ? (
-              <div className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="py-6 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 加载邀请链接中…
               </div>
             ) : invites.length === 0 ? (
-              <div className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="py-6 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 尚未生成邀请链接。
               </div>
             ) : (
@@ -679,27 +705,30 @@ export function SpaceSettingsModal({
                   return (
                     <div
                       key={inv.id}
-                      className="rounded-xl p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      className="rounded-xl p-3 text-[12px] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
-                        border: '1px solid var(--border-default)',
-                        opacity: inactive ? 0.6 : 1,
+                        border: '1px solid var(--border-subtle)',
+                        opacity: inactive ? 0.55 : 1,
                       }}
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-seq truncate max-w-[340px]" style={{ color: 'var(--text-primary)' }}>
+                          <span
+                            className="font-seq truncate max-w-[340px]"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
                             {fullUrl}
                           </span>
                           <span
-                            className="rounded px-1.5 py-0.5 text-[10px]"
+                            className="rounded px-1.5 py-[1px] text-[10.5px]"
                             style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
                           >
                             {inv.role}
                           </span>
                           {inactive && (
                             <span
-                              className="rounded px-1.5 py-0.5 text-[10px]"
+                              className="rounded px-1.5 py-[1px] text-[10.5px]"
                               style={{ backgroundColor: 'var(--danger-bg)', color: 'var(--danger-color)' }}
                             >
                               {revoked ? '已吊销' : exhausted ? '已用尽' : '已过期'}
@@ -718,12 +747,7 @@ export function SpaceSettingsModal({
                           <button
                             type="button"
                             onClick={() => void handleCopy(inv.id, fullUrl, '邀请链接已复制')}
-                            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] cursor-pointer"
-                            style={{
-                              backgroundColor: 'var(--bg-subtle)',
-                              border: '1px solid var(--border-default)',
-                              color: 'var(--text-primary)',
-                            }}
+                            className="cuedo-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px]"
                           >
                             {copiedId === inv.id ? <Check size={11} /> : <Copy size={11} />}
                             <span>复制</span>
@@ -733,7 +757,7 @@ export function SpaceSettingsModal({
                           <button
                             type="button"
                             onClick={() => void handleRevokeInvite(inv.id)}
-                            className="rounded-md px-2 py-1 text-[11px] cursor-pointer"
+                            className="rounded-lg px-2 py-1 text-[11.5px] cursor-pointer"
                             style={{ backgroundColor: 'var(--danger-bg)', color: 'var(--danger-color)' }}
                           >
                             吊销
@@ -753,18 +777,20 @@ export function SpaceSettingsModal({
           <div className="space-y-4">
             {justCreatedGit && (
               <div
-                className="rounded-xl p-4 space-y-2 text-xs"
+                className="rounded-xl p-4 space-y-2 text-[12px]"
                 style={{
                   backgroundColor: 'var(--cue-bg)',
                   border: '1px solid var(--cue-border)',
                 }}
               >
-                <div className="font-semibold" style={{ color: 'var(--cue-color)' }}>
+                <div className="font-medium" style={{ color: 'var(--cue-color)' }}>
                   请将以下入站 Webhook 配置到 {justCreatedGit.provider.toUpperCase()} 仓库设置中
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-seq truncate" style={{ color: 'var(--text-primary)' }}>
-                    URL: {justCreatedGit.webhook_url || `${window.location.origin}/api/v1/webhooks/git/${justCreatedGit.id}`}
+                    URL:{' '}
+                    {justCreatedGit.webhook_url ||
+                      `${window.location.origin}/api/v1/webhooks/git/${justCreatedGit.id}`}
                   </span>
                   <button
                     type="button"
@@ -776,8 +802,7 @@ export function SpaceSettingsModal({
                         '入站 Webhook URL 已复制',
                       )
                     }
-                    className="rounded px-2 py-1 text-[11px] cursor-pointer shrink-0"
-                    style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-default)' }}
+                    className="cuedo-btn-secondary px-2 py-1 text-[11px] shrink-0"
                   >
                     复制 URL
                   </button>
@@ -790,10 +815,13 @@ export function SpaceSettingsModal({
                     <button
                       type="button"
                       onClick={() =>
-                        void handleCopy('git-wh-sec', justCreatedGit.webhook_secret ?? '', 'Webhook Secret 已复制')
+                        void handleCopy(
+                          'git-wh-sec',
+                          justCreatedGit.webhook_secret ?? '',
+                          'Webhook Secret 已复制',
+                        )
                       }
-                      className="rounded px-2 py-1 text-[11px] cursor-pointer shrink-0"
-                      style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-default)' }}
+                      className="cuedo-btn-secondary px-2 py-1 text-[11px] shrink-0"
                     >
                       复制 Secret
                     </button>
@@ -811,28 +839,23 @@ export function SpaceSettingsModal({
                   border: '1px solid var(--border-subtle)',
                 }}
               >
-                <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
                   绑定 Git 仓库（支持 GitHub / GitLab / Gitea 双向防回环同步）
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
                       托管平台
                     </label>
-                    <select
+                    <CustomSelect
                       value={gitProvider}
-                      onChange={(e) => setGitProvider(e.target.value as GitProvider)}
-                      className="cuedo-input w-full px-2.5 py-1.5 text-xs"
-                    >
-                      {GIT_PROVIDERS.map((p) => (
-                        <option key={p} value={p}>
-                          {p.toUpperCase()}
-                        </option>
-                      ))}
-                    </select>
+                      options={GIT_PROVIDER_OPTIONS}
+                      onChange={setGitProvider}
+                      ariaLabel="托管平台"
+                    />
                   </div>
                   <div>
-                    <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
                       仓库路径（owner/repo）
                     </label>
                     <input
@@ -841,11 +864,11 @@ export function SpaceSettingsModal({
                       value={gitRepo}
                       onChange={(e) => setGitRepo(e.target.value)}
                       placeholder="例如 octocat/cuedo"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-xs font-seq"
+                      className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
                       Personal Access Token
                     </label>
                     <input
@@ -854,11 +877,11 @@ export function SpaceSettingsModal({
                       value={gitToken}
                       onChange={(e) => setGitToken(e.target.value)}
                       placeholder="需具备 Issues 读写权限"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-xs font-seq"
+                      className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
                       自建实例地址（GitHub 留空）
                     </label>
                     <input
@@ -866,27 +889,22 @@ export function SpaceSettingsModal({
                       value={gitBaseUrl}
                       onChange={(e) => setGitBaseUrl(e.target.value)}
                       placeholder="https://git.example.com"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-xs font-seq"
+                      className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
                       同步方向
                     </label>
-                    <select
+                    <CustomSelect
                       value={gitDirection}
-                      onChange={(e) => setGitDirection(e.target.value as SyncDirection)}
-                      className="cuedo-input w-full px-2.5 py-1.5 text-xs"
-                    >
-                      {SYNC_DIRECTIONS.map((d) => (
-                        <option key={d} value={d}>
-                          {SYNC_DIRECTION_LABELS[d]}
-                        </option>
-                      ))}
-                    </select>
+                      options={SYNC_DIRECTION_OPTIONS}
+                      onChange={setGitDirection}
+                      ariaLabel="同步方向"
+                    />
                   </div>
                   <div>
-                    <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
                       Cue 状态映射 Label（留空不打标）
                     </label>
                     <input
@@ -894,24 +912,20 @@ export function SpaceSettingsModal({
                       value={gitCueLabel}
                       onChange={(e) => setGitCueLabel(e.target.value)}
                       placeholder="cue"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-xs font-seq"
+                      className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
-                  <label className="inline-flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
-                    <input
-                      type="checkbox"
-                      checked={gitAutoSync}
-                      onChange={(e) => setGitAutoSync(e.target.checked)}
-                    />
-                    <span>新建任务自动推送创建远程 Issue</span>
-                  </label>
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <CustomCheckbox
+                    checked={gitAutoSync}
+                    onChange={setGitAutoSync}
+                    label="新建任务自动推送创建远程 Issue"
+                  />
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium cursor-pointer"
-                    style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
+                    className="cuedo-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] shrink-0"
                   >
                     <Plus size={13} />
                     <span>绑定仓库</span>
@@ -921,11 +935,11 @@ export function SpaceSettingsModal({
             )}
 
             {gitLoading ? (
-              <div className="py-5 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="py-5 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 加载 Git 仓库配置…
               </div>
             ) : gitList.length === 0 ? (
-              <div className="py-5 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="py-5 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 当前空间暂未绑定 Git 仓库。
               </div>
             ) : (
@@ -936,16 +950,16 @@ export function SpaceSettingsModal({
                   return (
                     <div
                       key={g.id}
-                      className="rounded-xl p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      className="rounded-xl p-3.5 text-[12px] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
-                        border: '1px solid var(--border-default)',
+                        border: '1px solid var(--border-subtle)',
                       }}
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span
-                            className="uppercase font-seq text-[10px] font-semibold px-1.5 py-0.5 rounded"
+                            className="uppercase font-seq text-[10px] font-medium px-1.5 py-[2px] rounded"
                             style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
                           >
                             {g.provider}
@@ -958,7 +972,7 @@ export function SpaceSettingsModal({
                           </span>
                           {g.cue_label && (
                             <span
-                              className="rounded px-1.5 py-0.5 text-[10px]"
+                              className="rounded px-1.5 py-[1px] text-[10.5px]"
                               style={{ backgroundColor: 'var(--cue-bg)', color: 'var(--cue-color)' }}
                             >
                               label:{g.cue_label}
@@ -974,12 +988,7 @@ export function SpaceSettingsModal({
                         <button
                           type="button"
                           onClick={() => void handleCopy(`git-${g.id}`, whUrlDisplay, 'Webhook URL 已复制')}
-                          className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] cursor-pointer"
-                          style={{
-                            backgroundColor: 'var(--bg-subtle)',
-                            border: '1px solid var(--border-default)',
-                            color: 'var(--text-secondary)',
-                          }}
+                          className="cuedo-btn-secondary inline-flex items-center gap-1 px-2 py-1 text-[11px]"
                         >
                           <Copy size={11} />
                           <span>复制回调</span>
@@ -989,7 +998,7 @@ export function SpaceSettingsModal({
                             <button
                               type="button"
                               onClick={() => void handleToggleGit(g)}
-                              className="rounded px-2 py-1 text-[11px] cursor-pointer"
+                              className="rounded-lg px-2 py-1 text-[11px] font-medium cursor-pointer"
                               style={{
                                 backgroundColor: g.enabled ? 'var(--done-bg)' : 'var(--bg-subtle)',
                                 color: g.enabled ? 'var(--done-color)' : 'var(--text-muted)',
@@ -1000,11 +1009,11 @@ export function SpaceSettingsModal({
                             <button
                               type="button"
                               onClick={() => void handleDeleteGit(g.id)}
-                              className="rounded p-1 cursor-pointer"
+                              className="cuedo-icon-btn w-6 h-6"
                               style={{ color: 'var(--danger-color)' }}
                               aria-label="删除 Git 集成"
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={12.5} />
                             </button>
                           </>
                         )}
@@ -1028,7 +1037,7 @@ export function SpaceSettingsModal({
                 border: '1px solid var(--border-subtle)',
               }}
             >
-              <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
                 新增 Outgoing Webhook（HMAC-SHA256 签名 + 指数退避重试）
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1038,7 +1047,7 @@ export function SpaceSettingsModal({
                   value={whName}
                   onChange={(e) => setWhName(e.target.value)}
                   placeholder="名称，如 飞书群通知机器人"
-                  className="cuedo-input px-2.5 py-1.5 text-xs"
+                  className="cuedo-input px-2.5 py-1.5 text-[12.5px]"
                 />
                 <input
                   type="url"
@@ -1046,7 +1055,7 @@ export function SpaceSettingsModal({
                   value={whUrl}
                   onChange={(e) => setWhUrl(e.target.value)}
                   placeholder="https://example.com/webhook"
-                  className="cuedo-input px-2.5 py-1.5 text-xs font-seq"
+                  className="cuedo-input px-2.5 py-1.5 text-[12.5px] font-seq"
                 />
               </div>
               <input
@@ -1054,10 +1063,10 @@ export function SpaceSettingsModal({
                 value={whSecret}
                 onChange={(e) => setWhSecret(e.target.value)}
                 placeholder="签名密钥（可选，至少 8 位，留空服务端自动生成）"
-                className="cuedo-input w-full px-2.5 py-1.5 text-xs font-seq"
+                className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
               />
               <div>
-                <div className="text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                <div className="text-[11.5px] mb-1.5" style={{ color: 'var(--text-muted)' }}>
                   订阅事件
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1079,11 +1088,13 @@ export function SpaceSettingsModal({
                             );
                           }
                         }}
-                        className="rounded-md px-2 py-1 text-[11px] cursor-pointer transition-colors"
+                        className="rounded-lg px-2.5 py-1 text-[11.5px] cursor-pointer transition-colors"
                         style={{
                           backgroundColor: checked ? 'var(--accent-bg)' : 'var(--bg-surface)',
                           color: checked ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                          border: '1px solid var(--border-default)',
+                          border: checked
+                            ? '1px solid var(--accent-bg)'
+                            : '1px solid var(--border-default)',
                         }}
                       >
                         {ev === '*' ? '全部事件 (*)' : EVENT_TYPE_LABEL[ev]}
@@ -1095,8 +1106,7 @@ export function SpaceSettingsModal({
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
+                  className="cuedo-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px]"
                 >
                   <Plus size={13} />
                   <span>创建 Webhook</span>
@@ -1105,11 +1115,11 @@ export function SpaceSettingsModal({
             </form>
 
             {webhooksLoading ? (
-              <div className="py-5 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="py-5 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 加载 Webhooks…
               </div>
             ) : webhooks.length === 0 ? (
-              <div className="py-5 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="py-5 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 暂无 Outgoing Webhook 配置。
               </div>
             ) : (
@@ -1120,20 +1130,20 @@ export function SpaceSettingsModal({
                   return (
                     <div
                       key={wh.id}
-                      className="rounded-xl overflow-hidden text-xs"
+                      className="rounded-xl overflow-hidden text-[12px]"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
-                        border: '1px solid var(--border-default)',
+                        border: '1px solid var(--border-subtle)',
                       }}
                     >
                       <div className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2">
-                            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                            <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                               {wh.name}
                             </span>
                             <span
-                              className="rounded px-1.5 py-0.5 text-[10px]"
+                              className="rounded px-1.5 py-[1px] text-[10.5px]"
                               style={{
                                 backgroundColor: wh.enabled ? 'var(--done-bg)' : 'var(--bg-subtle)',
                                 color: wh.enabled ? 'var(--done-color)' : 'var(--text-muted)',
@@ -1146,7 +1156,7 @@ export function SpaceSettingsModal({
                             {wh.url}
                           </div>
                           {wh.secret && (
-                            <div className="font-seq text-[10px]" style={{ color: 'var(--cue-color)' }}>
+                            <div className="font-seq text-[10.5px]" style={{ color: 'var(--cue-color)' }}>
                               签名密钥：{wh.secret}
                             </div>
                           )}
@@ -1157,12 +1167,7 @@ export function SpaceSettingsModal({
                             type="button"
                             disabled={testingWhId === wh.id}
                             onClick={() => void handleTestWebhook(wh)}
-                            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] cursor-pointer disabled:opacity-50"
-                            style={{
-                              backgroundColor: 'var(--bg-subtle)',
-                              border: '1px solid var(--border-default)',
-                              color: 'var(--text-primary)',
-                            }}
+                            className="cuedo-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-[11px]"
                           >
                             {testingWhId === wh.id ? (
                               <Loader2 size={11} className="animate-spin" />
@@ -1174,12 +1179,7 @@ export function SpaceSettingsModal({
                           <button
                             type="button"
                             onClick={() => void handleToggleDeliveries(wh.id)}
-                            className="rounded-md px-2 py-1 text-[11px] cursor-pointer"
-                            style={{
-                              backgroundColor: 'var(--bg-subtle)',
-                              border: '1px solid var(--border-default)',
-                              color: 'var(--text-secondary)',
-                            }}
+                            className="cuedo-btn-secondary px-2 py-1 text-[11px]"
                           >
                             {expanded ? '收起日志' : '投递日志'}
                           </button>
@@ -1195,7 +1195,7 @@ export function SpaceSettingsModal({
                                 onNotify('error', err instanceof ApiClientError ? err.message : '操作失败');
                               }
                             }}
-                            className="rounded-md px-2 py-1 text-[11px] cursor-pointer"
+                            className="rounded-lg px-2 py-1 text-[11px] cursor-pointer"
                             style={{ color: 'var(--text-secondary)' }}
                           >
                             {wh.enabled ? '停用' : '启用'}
@@ -1211,11 +1211,11 @@ export function SpaceSettingsModal({
                                 onNotify('error', err instanceof ApiClientError ? err.message : '删除失败');
                               }
                             }}
-                            className="rounded p-1 cursor-pointer"
+                            className="cuedo-icon-btn w-6 h-6"
                             style={{ color: 'var(--danger-color)' }}
                             aria-label="删除 Webhook"
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={12.5} />
                           </button>
                         </div>
                       </div>
@@ -1240,7 +1240,7 @@ export function SpaceSettingsModal({
                               >
                                 <div className="flex items-center gap-2 min-w-0">
                                   <span
-                                    className="font-seq px-1.5 py-0.5 rounded text-[10px]"
+                                    className="font-seq px-1.5 py-[1px] rounded text-[10px]"
                                     style={{
                                       backgroundColor:
                                         d.status === 'success'
@@ -1289,7 +1289,7 @@ export function SpaceSettingsModal({
             <form onSubmit={handleSaveGeneral} className="space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                  <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                     空间名称
                   </label>
                   <input
@@ -1298,11 +1298,11 @@ export function SpaceSettingsModal({
                     disabled={!isOwner}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="cuedo-input w-full px-3 py-2 text-xs"
+                    className="cuedo-input w-full px-3 py-2 text-[12.5px]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                  <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                     Slug
                   </label>
                   <input
@@ -1311,12 +1311,12 @@ export function SpaceSettingsModal({
                     disabled={!isOwner}
                     value={slug}
                     onChange={(e) => setSlug(e.target.value.toLowerCase())}
-                    className="cuedo-input w-full px-3 py-2 text-xs font-seq"
+                    className="cuedo-input w-full px-3 py-2 text-[12.5px] font-seq"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                   空间简介
                 </label>
                 <textarea
@@ -1324,7 +1324,7 @@ export function SpaceSettingsModal({
                   disabled={!isOwner}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="cuedo-input w-full px-3 py-2 text-xs resize-none"
+                  className="cuedo-input w-full px-3 py-2 text-[12.5px] resize-none"
                 />
               </div>
               {isOwner && (
@@ -1332,8 +1332,7 @@ export function SpaceSettingsModal({
                   <button
                     type="submit"
                     disabled={savingGeneral}
-                    className="rounded-lg px-4 py-2 text-xs font-medium cursor-pointer disabled:opacity-50"
-                    style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
+                    className="cuedo-btn-primary px-4 py-2 text-[12px]"
                   >
                     {savingGeneral ? '保存中…' : '保存更改'}
                   </button>
@@ -1349,10 +1348,10 @@ export function SpaceSettingsModal({
                   border: '1px solid var(--danger-border)',
                 }}
               >
-                <div className="text-xs font-semibold" style={{ color: 'var(--danger-color)' }}>
+                <div className="text-[12.5px] font-medium" style={{ color: 'var(--danger-color)' }}>
                   危险操作：删除空间
                 </div>
-                <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                <p className="text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
                   删除后将级联清除该空间下所有任务、审计事件、附件和集成配置，且无法恢复。
                 </p>
                 {confirmDelete ? (
@@ -1360,14 +1359,14 @@ export function SpaceSettingsModal({
                     <button
                       type="button"
                       onClick={() => void handleDeleteSpace()}
-                      className="rounded-lg px-3 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 cursor-pointer"
+                      className="rounded-lg px-3 py-1.5 text-[12px] font-medium text-white bg-red-600 hover:bg-red-700 cursor-pointer"
                     >
                       确认永久删除「{space.name}」
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="rounded-lg px-3 py-1.5 text-xs cursor-pointer"
+                      className="rounded-lg px-3 py-1.5 text-[12px] cursor-pointer"
                       style={{ color: 'var(--text-secondary)' }}
                     >
                       取消
@@ -1377,7 +1376,7 @@ export function SpaceSettingsModal({
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    className="rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer"
+                    className="rounded-lg px-3 py-1.5 text-[12px] font-medium cursor-pointer"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
                       color: 'var(--danger-color)',

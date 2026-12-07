@@ -27,29 +27,29 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
 
   return (
     <div
-      className="flex items-center gap-2.5 rounded-lg px-3.5 py-2.5 text-xs font-medium animate-fade-up max-w-sm"
+      className="flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[12.5px] font-normal animate-fade-up max-w-sm backdrop-blur-md"
       style={{
-        backgroundColor: 'var(--bg-elevated)',
+        backgroundColor: 'var(--bg-glass)',
         border: '1px solid var(--border-default)',
         boxShadow: 'var(--shadow-md)',
         color: 'var(--text-primary)',
       }}
     >
       {toast.tone === 'success' ? (
-        <CheckCircle2 size={15} className="shrink-0" style={{ color: iconColor }} />
+        <CheckCircle2 size={14} className="shrink-0" style={{ color: iconColor }} />
       ) : toast.tone === 'error' ? (
-        <AlertCircle size={15} className="shrink-0" style={{ color: iconColor }} />
+        <AlertCircle size={14} className="shrink-0" style={{ color: iconColor }} />
       ) : (
-        <Info size={15} className="shrink-0" style={{ color: iconColor }} />
+        <Info size={14} className="shrink-0" style={{ color: iconColor }} />
       )}
       <span className="flex-1 leading-snug">{toast.text}</span>
       <button
         type="button"
         onClick={() => onDismiss(toast.id)}
-        className="opacity-60 hover:opacity-100 cursor-pointer"
+        className="cuedo-icon-btn w-5 h-5 shrink-0"
         aria-label="关闭提示"
       >
-        <X size={13} />
+        <X size={12} />
       </button>
     </div>
   );

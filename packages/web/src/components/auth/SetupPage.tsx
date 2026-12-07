@@ -69,42 +69,46 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
 
   return (
     <div
-      className="min-h-screen flex flex-col items-center justify-center px-4 py-10 relative"
-      style={{ backgroundColor: 'var(--bg-canvas)' }}
+      className="min-h-screen flex flex-col items-center justify-center px-4 py-12 relative"
+      style={{ backgroundColor: 'var(--bg-sidebar)' }}
     >
       {/* 右上角主题切换 */}
       <button
         type="button"
         onClick={onToggleTheme}
-        title={theme === 'light' ? '切换深色主题' : '切换亮色主题'}
-        className="fixed top-5 right-5 rounded-lg p-2 transition-colors cursor-pointer"
+        title={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
+        aria-label={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
+        className="fixed top-5 right-5 cuedo-icon-btn w-8 h-8"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-default)',
-          color: 'var(--text-secondary)',
+          boxShadow: 'var(--shadow-xs)',
         }}
       >
-        {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+        {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
       </button>
 
       <div className="w-full max-w-[420px] animate-fade-up">
         {/* 品牌头 */}
         <div className="flex flex-col items-center text-center mb-7">
           <div
-            className="w-11 h-11 rounded-xl flex items-center justify-center mb-4"
+            className="w-10 h-10 rounded-xl flex items-center justify-center mb-4"
             style={{
               backgroundColor: 'var(--accent-bg)',
               color: 'var(--cue-dot)',
               boxShadow: 'var(--shadow-sm)',
             }}
           >
-            <Zap size={20} className="fill-current" />
+            <Zap size={18} className="fill-current" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+          <h1
+            className="text-[19px] font-medium tracking-[-0.02em]"
+            style={{ color: 'var(--text-primary)' }}
+          >
             欢迎使用 CueDo
           </h1>
-          <p className="text-xs mt-1.5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            1 步完成实例初始化：创建首个管理员账号与默认工作空间
+          <p className="text-[12.5px] mt-1.5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            1 步完成实例初始化：创建管理员账号与首个空间
           </p>
         </div>
 
@@ -120,7 +124,7 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
         >
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                 你的姓名
               </label>
               <input
@@ -130,12 +134,12 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="例如 Zed"
-                className="cuedo-input w-full px-3 py-2 text-sm"
+                className="cuedo-input w-full px-3 py-2 text-[13px]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
-                登录账号（@handle）
+              <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                登录账号（handle）
               </label>
               <input
                 type="text"
@@ -143,13 +147,13 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
                 value={handle}
                 onChange={(e) => setHandle(e.target.value.toLowerCase())}
                 placeholder="例如 zed"
-                className="cuedo-input w-full px-3 py-2 text-sm font-seq"
+                className="cuedo-input w-full px-3 py-2 text-[13px] font-seq"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+            <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
               设置密码
             </label>
             <input
@@ -159,17 +163,17 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="至少 8 位字符"
-              className="cuedo-input w-full px-3 py-2 text-sm"
+              className="cuedo-input w-full px-3 py-2 text-[13px]"
             />
           </div>
 
           <div
-            className="pt-3 mt-1 space-y-3"
+            className="pt-3.5 mt-1 space-y-3"
             style={{ borderTop: '1px solid var(--border-subtle)' }}
           >
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                   首个 Space 名称
                 </label>
                 <input
@@ -178,11 +182,11 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
                   value={spaceName}
                   onChange={(e) => handleSpaceNameChange(e.target.value)}
                   placeholder="收件箱"
-                  className="cuedo-input w-full px-3 py-2 text-sm"
+                  className="cuedo-input w-full px-3 py-2 text-[13px]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                   空间 Slug
                 </label>
                 <input
@@ -194,18 +198,18 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
                     setSpaceSlug(e.target.value.toLowerCase());
                   }}
                   placeholder="inbox"
-                  className="cuedo-input w-full px-3 py-2 text-sm font-seq"
+                  className="cuedo-input w-full px-3 py-2 text-[13px] font-seq"
                 />
               </div>
             </div>
-            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
               Space 彼此平等：仅 1 人时天然私密，邀请人类或外部 Agent 后即成共享空间。
             </p>
           </div>
 
           {error && (
             <div
-              className="rounded-lg px-3 py-2 text-xs"
+              className="rounded-lg px-3 py-2 text-[12px]"
               style={{
                 backgroundColor: 'var(--danger-bg)',
                 border: '1px solid var(--danger-border)',
@@ -219,14 +223,10 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
           <button
             type="submit"
             disabled={submitting}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-opacity cursor-pointer disabled:opacity-60"
-            style={{
-              backgroundColor: 'var(--accent-bg)',
-              color: 'var(--accent-fg)',
-            }}
+            className="cuedo-btn-primary w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-[13px]"
           >
             <span>{submitting ? '正在初始化…' : '创建并进入 CueDo'}</span>
-            <ArrowRight size={15} />
+            <ArrowRight size={14} />
           </button>
         </form>
       </div>

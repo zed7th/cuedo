@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ActorSummary,
+  type BoardColumn,
   type CommandResponse,
   type CueSummary,
   type ItemStatus,
@@ -13,7 +14,7 @@ import { Loader2, RefreshCw, Zap } from 'lucide-react';
 import { InvitePage } from './components/auth/InvitePage.tsx';
 import { LoginPage } from './components/auth/LoginPage.tsx';
 import { SetupPage } from './components/auth/SetupPage.tsx';
-import { CommandBar } from './components/command/CommandBar.tsx';
+import { CommandBar, type CommandPrefill } from './components/command/CommandBar.tsx';
 import { GlobalCueView } from './components/cue/GlobalCueView.tsx';
 import { ItemSnapshotDrawer } from './components/drawer/ItemSnapshotDrawer.tsx';
 import { CreateSpaceModal } from './components/layout/CreateSpaceModal.tsx';
@@ -84,6 +85,7 @@ export function App() {
   const [spaceSettingsOpen, setSpaceSettingsOpen] = useState(false);
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [sseState, setSseState] = useState<SseConnectionState>('disconnected');
+  const [commandPrefill, setCommandPrefill] = useState<CommandPrefill | null>(null);
 
   // Toast 通知队列
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -410,6 +412,34 @@ export function App() {
     navigate('/login', { replace: true });
   };
 
+  // 当前 Space 是否存在激活的筛选条件
+  const isSpaceFiltered = Boolean(
+    filters.keyword.trim() ||
+      filters.tag ||
+      filters.assignee ||
+      filters.priority ||
+      filters.includeCanceled,
+  );
+
+  /** 将示例或列快捷指令注入底部万能输入框并自动聚焦 */
+  const handlePrefillCommand = useCallback((text: string) => {
+    setCommandPrefill({ text, nonce: Date.now() + Math.random() });
+  }, []);
+
+  /** 看板列头 + 按钮快捷新建引导 */
+  const handleQuickCreateInColumn = useCallback(
+    (col: BoardColumn) => {
+      const hintMap: Record<BoardColumn, string> = {
+        todo: '',
+        doing: '开始处理：',
+        cue: 'Cue 确认：',
+        done: '已完成：',
+      };
+      handlePrefillCommand(hintMap[col]);
+    },
+    [handlePrefillCommand],
+  );
+
   // 当前 Space 已有标签汇总（用于筛选下拉）
   const availableTags = useMemo(() => {
     const set = new Set<string>();
@@ -493,8 +523,7 @@ export function App() {
         <button
           type="button"
           onClick={() => void bootstrap()}
-          className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium cursor-pointer"
-          style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent-fg)' }}
+          className="cuedo-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px]"
         >
           <RefreshCw size={13} />
           <span>重新连接</span>
@@ -591,7 +620,7 @@ export function App() {
             <div className="flex-1 overflow-y-auto px-4 md:px-6 pt-5">
               {spaceLoading && spaceItems.length === 0 ? (
                 <div
-                  className="py-20 flex items-center justify-center gap-2 text-xs"
+                  className="py-24 flex items-center justify-center gap-2 text-[12.5px]"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <Loader2 size={14} className="animate-spin" />
@@ -601,6 +630,8 @@ export function App() {
                 <TodoListView
                   items={spaceItems}
                   loading={spaceLoading}
+                  isFiltered={isSpaceFiltered}
+                  members={spaceMembers}
                   selectedSeq={
                     drawerTarget && drawerTarget.spaceKey === activeSpace.slug
                       ? drawerTarget.seq
@@ -611,10 +642,14 @@ export function App() {
                     setDrawerTarget({ spaceKey: activeSpace.slug, seq: item.seq })
                   }
                   onChangeStatus={handleOptimisticStatusChange}
+                  onResetFilters={() => setFilters(EMPTY_FILTERS)}
+                  onSelectExample={handlePrefillCommand}
                 />
               ) : (
                 <KanbanBoardView
                   items={spaceItems}
+                  isFiltered={isSpaceFiltered}
+                  members={spaceMembers}
                   selectedSeq={
                     drawerTarget && drawerTarget.spaceKey === activeSpace.slug
                       ? drawerTarget.seq
@@ -625,6 +660,9 @@ export function App() {
                     setDrawerTarget({ spaceKey: activeSpace.slug, seq: item.seq })
                   }
                   onMoveStatus={handleOptimisticStatusChange}
+                  onResetFilters={() => setFilters(EMPTY_FILTERS)}
+                  onSelectExample={handlePrefillCommand}
+                  onQuickCreateInColumn={handleQuickCreateInColumn}
                 />
               )}
             </div>
@@ -636,6 +674,7 @@ export function App() {
               items={spaceItems}
               focusedItem={focusedItem}
               drawerOpen={Boolean(drawerTarget)}
+              prefill={commandPrefill}
               onCommandExecuted={handleCommandExecuted}
               onOpenItem={(seq) => setDrawerTarget({ spaceKey: activeSpace.slug, seq })}
               onNotify={notify}

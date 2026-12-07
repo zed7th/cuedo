@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ITEM_STATUSES, type ItemStatus } from '@cuedo/shared';
-import { Ban, Check, Circle, CircleDot, Zap } from 'lucide-react';
+import { Ban, Check, Circle, CircleDot } from 'lucide-react';
 import { STATUS_META } from '../../lib/format.ts';
 
 interface StatusIconProps {
@@ -9,9 +9,10 @@ interface StatusIconProps {
   pulse?: boolean;
 }
 
-/** 任务状态极简符号 */
+/** 任务状态极简符号（Cue 采用精致琥珀信号微光点） */
 export function StatusIcon({ status, size = 14, pulse = true }: StatusIconProps) {
   if (status === 'cue') {
+    const dotSize = Math.max(6, Math.round(size * 0.54));
     return (
       <span
         className="relative inline-flex items-center justify-center shrink-0"
@@ -20,8 +21,8 @@ export function StatusIcon({ status, size = 14, pulse = true }: StatusIconProps)
         <span
           className={`inline-block rounded-full ${pulse ? 'cue-dot-pulse' : ''}`}
           style={{
-            width: Math.max(7, size - 5),
-            height: Math.max(7, size - 5),
+            width: dotSize,
+            height: dotSize,
             backgroundColor: 'var(--cue-dot)',
           }}
         />
@@ -32,7 +33,7 @@ export function StatusIcon({ status, size = 14, pulse = true }: StatusIconProps)
     return (
       <CircleDot
         size={size}
-        strokeWidth={2}
+        strokeWidth={1.9}
         className="shrink-0"
         style={{ color: 'var(--doing-color)' }}
       />
@@ -49,7 +50,7 @@ export function StatusIcon({ status, size = 14, pulse = true }: StatusIconProps)
           color: '#ffffff',
         }}
       >
-        <Check size={Math.max(9, size - 4)} strokeWidth={2.75} />
+        <Check size={Math.max(8, size - 5)} strokeWidth={3} />
       </span>
     );
   }
@@ -57,7 +58,7 @@ export function StatusIcon({ status, size = 14, pulse = true }: StatusIconProps)
     return (
       <Ban
         size={size}
-        strokeWidth={1.85}
+        strokeWidth={1.75}
         className="shrink-0"
         style={{ color: 'var(--canceled-color)' }}
       />
@@ -66,7 +67,7 @@ export function StatusIcon({ status, size = 14, pulse = true }: StatusIconProps)
   return (
     <Circle
       size={size}
-      strokeWidth={1.85}
+      strokeWidth={1.75}
       className="shrink-0"
       style={{ color: 'var(--todo-color)' }}
     />
@@ -78,13 +79,13 @@ interface StatusBadgeProps {
   compact?: boolean;
 }
 
-/** 任务状态药丸徽章 */
+/** 任务状态微胶囊徽章 */
 export function StatusBadge({ status, compact = false }: StatusBadgeProps) {
   const meta = STATUS_META[status];
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full font-medium leading-none select-none ${
-        compact ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-1 text-xs'
+        compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
       }`}
       style={{
         color: meta.color,
@@ -92,11 +93,7 @@ export function StatusBadge({ status, compact = false }: StatusBadgeProps) {
         border: `1px solid ${meta.border}`,
       }}
     >
-      {status === 'cue' ? (
-        <Zap size={compact ? 10 : 11} className="shrink-0 fill-current" />
-      ) : (
-        <StatusIcon status={status} size={compact ? 11 : 12} pulse={false} />
-      )}
+      <StatusIcon status={status} size={compact ? 11 : 12} pulse={status === 'cue'} />
       <span>{meta.label}</span>
     </span>
   );
@@ -116,7 +113,7 @@ export function StatusQuickPicker({
   onSelect,
   disabled = false,
   includeCanceled = true,
-  size = 15,
+  size = 14,
 }: StatusQuickPickerProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -148,13 +145,19 @@ export function StatusQuickPicker({
       <button
         type="button"
         disabled={disabled}
-        title={`当前状态：${STATUS_META[status].label}（点击切换）`}
+        title={`状态：${STATUS_META[status].label}（点击切换）`}
         onClick={(e) => {
           e.stopPropagation();
           setOpen((v) => !v);
         }}
         className="inline-flex items-center justify-center rounded-md p-1 transition-colors cursor-pointer disabled:opacity-50"
         style={{ backgroundColor: open ? 'var(--bg-hover)' : 'transparent' }}
+        onMouseEnter={(e) => {
+          if (!open) e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+        }}
+        onMouseLeave={(e) => {
+          if (!open) e.currentTarget.style.backgroundColor = 'transparent';
+        }}
       >
         <StatusIcon status={status} size={size} />
       </button>
@@ -162,7 +165,7 @@ export function StatusQuickPicker({
       {open && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute left-0 top-full mt-1 z-40 w-36 rounded-lg py-1 animate-fade-up"
+          className="absolute left-0 top-full mt-1 z-40 w-36 rounded-xl p-1 animate-popover-in"
           style={{
             backgroundColor: 'var(--bg-elevated)',
             border: '1px solid var(--border-default)',
@@ -179,10 +182,11 @@ export function StatusQuickPicker({
                   setOpen(false);
                   if (s !== status) onSelect(s);
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs text-left transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between rounded-lg px-2 py-1.5 text-[12px] text-left transition-colors cursor-pointer"
                 style={{
                   color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
                   backgroundColor: active ? 'var(--bg-hover)' : 'transparent',
+                  fontWeight: active ? 500 : 400,
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
@@ -197,7 +201,7 @@ export function StatusQuickPicker({
                   <StatusIcon status={s} size={12} pulse={false} />
                   <span>{STATUS_META[s].label}</span>
                 </span>
-                {active && <Check size={12} style={{ color: 'var(--text-muted)' }} />}
+                {active && <Check size={12} style={{ color: 'var(--text-primary)' }} />}
               </button>
             );
           })}

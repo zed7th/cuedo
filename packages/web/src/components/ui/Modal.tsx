@@ -10,7 +10,7 @@ interface ModalProps {
   children: ReactNode;
 }
 
-/** 克制精炼的通用模态弹窗 */
+/** 极简克制的通用模态弹窗（Linear / Raycast 级浮层质感） */
 export function Modal({
   open,
   onClose,
@@ -36,13 +36,13 @@ export function Modal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'var(--bg-overlay)', backdropFilter: 'blur(3px)' }}
+      style={{ backgroundColor: 'var(--bg-overlay)', backdropFilter: 'blur(4px)' }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} max-h-[88vh] flex flex-col rounded-xl overflow-hidden animate-fade-up`}
+        className={`w-full ${maxWidthClass} max-h-[86vh] flex flex-col rounded-2xl overflow-hidden animate-popover-in`}
         style={{
           backgroundColor: 'var(--bg-elevated)',
           border: '1px solid var(--border-default)',
@@ -54,11 +54,14 @@ export function Modal({
           style={{ borderBottom: '1px solid var(--border-subtle)' }}
         >
           <div className="min-w-0">
-            <h2 className="text-base font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+            <h2
+              className="text-[14.5px] font-medium tracking-[-0.015em] truncate"
+              style={{ color: 'var(--text-primary)' }}
+            >
               {title}
             </h2>
             {subtitle && (
-              <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-[12px] mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
                 {subtitle}
               </p>
             )}
@@ -67,18 +70,9 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="关闭弹窗"
-            className="rounded-md p-1 transition-colors cursor-pointer shrink-0"
-            style={{ color: 'var(--text-muted)' }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-              e.currentTarget.style.color = 'var(--text-primary)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.color = 'var(--text-muted)';
-            }}
+            className="cuedo-icon-btn w-7 h-7 shrink-0"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
 

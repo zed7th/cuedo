@@ -33,12 +33,18 @@ import { api, ApiClientError } from '../../lib/api.ts';
 import { formatBytes, isImageMime } from '../../lib/format.ts';
 import { StatusIcon } from '../ui/StatusBadge.tsx';
 
+export interface CommandPrefill {
+  text: string;
+  nonce: number;
+}
+
 interface CommandBarProps {
   spaceSlug: string;
   members: SpaceMember[];
   items: ItemWithRelations[];
   focusedItem: ItemWithRelations | null;
   drawerOpen: boolean;
+  prefill?: CommandPrefill | null;
   onCommandExecuted: (response: CommandResponse) => void;
   onOpenItem: (seq: number) => void;
   onNotify: (tone: 'success' | 'error' | 'info', text: string) => void;
@@ -60,11 +66,10 @@ type MentionState =
   | null;
 
 /**
- * 底部悬浮无状态万能输入框（核心灵魂）
- * - 支持 Cmd/Ctrl+K 或 / 秒聚焦、Enter 发送、Shift+Enter 换行
- * - 支持 Cmd+V 贴图 / 回形针选文件（先传 /attachments 呈缩略图药丸，随指令发出）
- * - 支持 @ 成员/Agent 与 # 活跃任务自动补全
- * - 严禁做成多轮聊天框：仅在上方按需浮现瞬态回执条 / 无状态澄清点选卡片 / 单次查询浮卡
+ * Raycast / Spotlight 级底部悬浮无状态万能输入框
+ * - max-w-[680px] 居中悬浮，抽屉展开时丝滑让出右侧区域，零遮挡
+ * - 精细玻璃通透质感、聚焦收紧描边、精致 ⌘K 键帽微标与圆形深色发送按钮
+ * - 支持 Cmd/Ctrl+K 或 / 秒聚焦、Cmd+V 贴图、@/# 补全、瞬态回执、模糊澄清与单次查询浮卡
  */
 export function CommandBar({
   spaceSlug,
@@ -72,11 +77,13 @@ export function CommandBar({
   items,
   focusedItem,
   drawerOpen,
+  prefill,
   onCommandExecuted,
   onOpenItem,
   onNotify,
 }: CommandBarProps) {
   const [text, setText] = useState('');
+  const [isFocused, setIsFocused] = useState(false);
   const [uploads, setUploads] = useState<PendingUpload[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [undoing, setUndoing] = useState(false);
@@ -92,6 +99,21 @@ export function CommandBar({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+
+  // 外部示例胶囊或列头 + 按钮触发预填并聚焦
+  const lastPrefillNonceRef = useRef<number>(0);
+  useEffect(() => {
+    if (!prefill || prefill.nonce === lastPrefillNonceRef.current) return;
+    lastPrefillNonceRef.current = prefill.nonce;
+    setText(prefill.text);
+    window.requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(prefill.text.length, prefill.text.length);
+      }
+    });
+  }, [prefill]);
 
   // 切换 Space 时清空瞬态状态与草稿附件
   useEffect(() => {
@@ -143,7 +165,7 @@ export function CommandBar({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
   }, [text]);
 
   // 计算补全候选项
@@ -256,7 +278,6 @@ export function CommandBar({
   const handleRemoveUpload = (item: PendingUpload) => {
     if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
     setUploads((prev) => prev.filter((u) => u.tempId !== item.tempId));
-    // 若已落盘但尚未提交到任务，顺手删除孤立附件
     if (item.attachment) {
       void api.deleteAttachment(item.attachment.id).catch(() => {});
     }
@@ -284,7 +305,6 @@ export function CommandBar({
         focused_item_seq: focusedItem?.seq ?? null,
       });
 
-      // 清理输入框与已发送附件预览
       for (const u of uploads) {
         if (u.previewUrl) URL.revokeObjectURL(u.previewUrl);
       }
@@ -383,7 +403,6 @@ export function CommandBar({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // 处理自动补全菜单键盘导航
     if (mention && mentionCandidates.length > 0) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -419,7 +438,6 @@ export function CommandBar({
       return;
     }
 
-    // Enter 发送，Shift+Enter 换行（忽略输入法合成中）
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void handleSubmit();
@@ -435,17 +453,17 @@ export function CommandBar({
 
   return (
     <div
-      className={`pointer-events-none fixed bottom-0 left-0 md:left-[244px] right-0 z-30 px-4 pb-4 pt-2 transition-[right] duration-200 ${
-        drawerOpen ? 'lg:right-[540px]' : ''
+      className={`pointer-events-none fixed bottom-0 left-0 md:left-[228px] right-0 z-30 px-4 pb-5 pt-2 transition-[right] duration-200 ${
+        drawerOpen ? 'lg:right-[520px]' : ''
       }`}
     >
-      <div ref={wrapperRef} className="pointer-events-auto max-w-3xl mx-auto relative">
+      <div ref={wrapperRef} className="pointer-events-auto max-w-[680px] mx-auto relative">
         {/* 错误瞬态提示 */}
         {commandError && (
           <div
-            className="mb-2 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-xs animate-fade-up"
+            className="mb-2.5 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-[12px] animate-fade-up backdrop-blur-md"
             style={{
-              backgroundColor: 'var(--bg-elevated)',
+              backgroundColor: 'var(--bg-glass)',
               border: '1px solid var(--danger-border)',
               color: 'var(--danger-color)',
               boxShadow: 'var(--shadow-md)',
@@ -455,9 +473,9 @@ export function CommandBar({
             <button
               type="button"
               onClick={() => setCommandError(null)}
-              className="cursor-pointer opacity-75 hover:opacity-100"
+              className="cuedo-icon-btn w-5 h-5"
             >
-              <X size={14} />
+              <X size={13} />
             </button>
           </div>
         )}
@@ -465,25 +483,28 @@ export function CommandBar({
         {/* A. 无状态模糊候选点选卡片（clarification） */}
         {clarification && (
           <div
-            className="mb-2.5 rounded-xl p-4 animate-fade-up"
+            className="mb-2.5 rounded-2xl p-4 animate-fade-up backdrop-blur-md"
             style={{
-              backgroundColor: 'var(--bg-elevated)',
-              border: '1px solid var(--cue-border)',
+              backgroundColor: 'var(--bg-glass)',
+              border: '1px solid var(--border-default)',
               boxShadow: 'var(--shadow-md)',
             }}
           >
             <div className="flex items-start justify-between gap-2 mb-3">
               <div className="flex items-start gap-2 min-w-0">
                 <HelpCircle
-                  size={15}
+                  size={14}
                   className="shrink-0 mt-0.5"
                   style={{ color: 'var(--cue-dot)' }}
                 />
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  <div
+                    className="text-[12.5px] font-medium"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
                     请点选要操作的目标任务
                   </div>
-                  <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                  <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
                     {clarification.reason}
                   </p>
                 </div>
@@ -491,41 +512,40 @@ export function CommandBar({
               <button
                 type="button"
                 onClick={() => setTransient(null)}
-                className="rounded p-1 cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
+                className="cuedo-icon-btn w-6 h-6 shrink-0"
                 aria-label="关闭候选卡片"
               >
-                <X size={14} />
+                <X size={13} />
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {clarification.candidates.map((cand) => (
                 <button
                   key={cand.seq}
                   type="button"
                   disabled={submitting}
                   onClick={() => void handlePickCandidate(cand)}
-                  className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] transition-colors cursor-pointer disabled:opacity-50"
                   style={{
-                    backgroundColor: 'var(--bg-subtle)',
+                    backgroundColor: 'var(--bg-surface)',
                     border: '1px solid var(--border-default)',
                     color: 'var(--text-primary)',
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = 'var(--cue-dot)';
-                    e.currentTarget.style.backgroundColor = 'var(--cue-bg)';
+                    e.currentTarget.style.borderColor = 'var(--border-strong)';
+                    e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.borderColor = 'var(--border-default)';
-                    e.currentTarget.style.backgroundColor = 'var(--bg-subtle)';
+                    e.currentTarget.style.backgroundColor = 'var(--bg-surface)';
                   }}
                 >
                   <StatusIcon status={cand.status} size={11} pulse={false} />
-                  <span className="font-seq" style={{ color: 'var(--text-muted)' }}>
-                    应用到 {formatSeq(cand.seq)}
+                  <span className="font-seq text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {formatSeq(cand.seq)}
                   </span>
-                  <span className="truncate max-w-[240px]">{cand.title}</span>
+                  <span className="truncate max-w-[230px]">{cand.title}</span>
                 </button>
               ))}
 
@@ -534,11 +554,7 @@ export function CommandBar({
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleCreateNewFromClarify()}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
-                  style={{
-                    backgroundColor: 'var(--accent-bg)',
-                    color: 'var(--accent-fg)',
-                  }}
+                  className="cuedo-btn-primary inline-flex items-center gap-1 px-3 py-1.5 text-[12px]"
                 >
                   <Plus size={12} />
                   <span>新建任务</span>
@@ -551,43 +567,48 @@ export function CommandBar({
         {/* B. 单次查询结果浮卡（query_result） */}
         {!clarification && queryItems && (
           <div
-            className="mb-2.5 rounded-xl overflow-hidden animate-fade-up"
+            className="mb-2.5 rounded-2xl overflow-hidden animate-fade-up backdrop-blur-md"
             style={{
-              backgroundColor: 'var(--bg-elevated)',
+              backgroundColor: 'var(--bg-glass)',
               border: '1px solid var(--border-default)',
               boxShadow: 'var(--shadow-md)',
             }}
           >
             <div
-              className="flex items-center justify-between px-4 py-2.5 text-xs"
+              className="flex items-center justify-between px-4 py-2.5 text-[12px]"
               style={{ borderBottom: '1px solid var(--border-subtle)' }}
             >
               <div className="flex items-center gap-2 min-w-0">
-                <Search size={13} style={{ color: 'var(--text-muted)' }} />
+                <Search size={12.5} style={{ color: 'var(--text-muted)' }} />
                 <span className="font-medium truncate" style={{ color: 'var(--text-primary)' }}>
                   {transient?.reply}
                 </span>
                 <span className="font-seq text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  ({queryItems.length} 条)
+                  {queryItems.length} 条
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setTransient(null)}
-                className="rounded p-1 cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
+                className="cuedo-icon-btn w-6 h-6"
                 aria-label="收起查询结果"
               >
-                <X size={14} />
+                <X size={13} />
               </button>
             </div>
 
             {queryItems.length === 0 ? (
-              <div className="px-4 py-5 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div
+                className="px-4 py-5 text-center text-[12px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
                 没有符合条件的任务。
               </div>
             ) : (
-              <div className="max-h-60 overflow-y-auto divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div
+                className="max-h-56 overflow-y-auto divide-y"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
                 {queryItems.map((it) => (
                   <button
                     key={it.id}
@@ -596,7 +617,7 @@ export function CommandBar({
                       onOpenItem(it.seq);
                       setTransient(null);
                     }}
-                    className="w-full flex items-center justify-between gap-3 px-4 py-2 text-left text-xs transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-3 px-4 py-2 text-left text-[12.5px] transition-colors cursor-pointer"
                     style={{ borderColor: 'var(--border-subtle)' }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
@@ -607,15 +628,24 @@ export function CommandBar({
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <StatusIcon status={it.status} size={12} pulse={false} />
-                      <span className="font-seq shrink-0" style={{ color: 'var(--text-muted)' }}>
+                      <span
+                        className="font-seq text-[11px] shrink-0"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
                         {formatSeq(it.seq)}
                       </span>
-                      <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
+                      <span
+                        className="truncate font-medium"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
                         {it.title}
                       </span>
                     </span>
                     {it.assignee && (
-                      <span className="font-seq text-[11px] shrink-0" style={{ color: 'var(--text-muted)' }}>
+                      <span
+                        className="font-seq text-[11px] shrink-0"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
                         @{it.assignee.handle}
                       </span>
                     )}
@@ -629,15 +659,15 @@ export function CommandBar({
         {/* C. 执行成功瞬态回执条（带一键撤销，绝不积累聊天历史） */}
         {!clarification && !queryItems && transient && (
           <div
-            className="mb-2.5 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-xs animate-fade-up"
+            className="mb-2.5 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-[12px] animate-fade-up backdrop-blur-md"
             style={{
-              backgroundColor: 'var(--bg-elevated)',
+              backgroundColor: 'var(--bg-glass)',
               border: '1px solid var(--border-default)',
               boxShadow: 'var(--shadow-md)',
             }}
           >
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <CheckCircle2 size={14} className="shrink-0" style={{ color: 'var(--done-color)' }} />
+              <CheckCircle2 size={13.5} className="shrink-0" style={{ color: 'var(--done-color)' }} />
               <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                 {transient.reply}
               </span>
@@ -646,14 +676,14 @@ export function CommandBar({
                   key={`${it.id}-${it.version}`}
                   type="button"
                   onClick={() => onOpenItem(it.seq)}
-                  className="font-seq rounded px-1.5 py-0.5 text-[11px] font-medium cursor-pointer transition-colors"
+                  className="font-seq rounded-md px-1.5 py-[2px] text-[11px] font-medium cursor-pointer transition-colors"
                   style={{
                     backgroundColor: 'var(--bg-subtle)',
-                    border: '1px solid var(--border-default)',
+                    border: '1px solid var(--border-subtle)',
                     color: 'var(--doing-color)',
                   }}
                 >
-                  查看 {formatSeq(it.seq)}
+                  {formatSeq(it.seq)}
                 </button>
               ))}
               {transient.used_fallback && (
@@ -662,23 +692,18 @@ export function CommandBar({
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <Sparkles size={10} />
-                  规则直通模式
+                  规则直通
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {hasUndoable && (
                 <button
                   type="button"
                   disabled={undoing}
                   onClick={() => void handleUndoLast()}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    border: '1px solid var(--border-default)',
-                    color: 'var(--text-primary)',
-                  }}
+                  className="cuedo-btn-secondary inline-flex items-center gap-1 px-2 py-1 text-[11px]"
                 >
                   <Undo2 size={11} />
                   <span>{undoing ? '撤销中…' : '撤销'}</span>
@@ -687,11 +712,10 @@ export function CommandBar({
               <button
                 type="button"
                 onClick={() => setTransient(null)}
-                className="rounded p-1 cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
+                className="cuedo-icon-btn w-6 h-6"
                 aria-label="关闭回执"
               >
-                <X size={13} />
+                <X size={12.5} />
               </button>
             </div>
           </div>
@@ -700,14 +724,17 @@ export function CommandBar({
         {/* @ 成员 / # 任务自动补全浮层 */}
         {mention && mentionCandidates.length > 0 && (
           <div
-            className="mb-2 rounded-xl py-1.5 overflow-hidden animate-fade-up max-w-md"
+            className="mb-2 rounded-xl p-1 overflow-hidden animate-popover-in max-w-sm backdrop-blur-md"
             style={{
-              backgroundColor: 'var(--bg-elevated)',
+              backgroundColor: 'var(--bg-glass)',
               border: '1px solid var(--border-default)',
               boxShadow: 'var(--shadow-md)',
             }}
           >
-            <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <div
+              className="px-2.5 py-1 text-[10.5px] font-medium uppercase tracking-[0.04em]"
+              style={{ color: 'var(--text-muted)' }}
+            >
               {mention.type === 'actor' ? '指派成员或 Agent' : '引用当前空间任务'}
             </div>
             {mentionCandidates.map((cand, idx) => {
@@ -722,7 +749,7 @@ export function CommandBar({
                       e.preventDefault();
                       applyMention(`@${m.actor.handle}`);
                     }}
-                    className="w-full flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-left cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-left cursor-pointer"
                     style={{
                       backgroundColor: active ? 'var(--bg-hover)' : 'transparent',
                       color: 'var(--text-primary)',
@@ -749,14 +776,14 @@ export function CommandBar({
                     e.preventDefault();
                     applyMention(formatSeq(it.seq));
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left cursor-pointer"
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-left cursor-pointer"
                   style={{
                     backgroundColor: active ? 'var(--bg-hover)' : 'transparent',
                     color: 'var(--text-primary)',
                   }}
                 >
                   <StatusIcon status={it.status} size={11} pulse={false} />
-                  <span className="font-seq shrink-0" style={{ color: 'var(--text-muted)' }}>
+                  <span className="font-seq text-[11px] shrink-0" style={{ color: 'var(--text-muted)' }}>
                     {formatSeq(it.seq)}
                   </span>
                   <span className="truncate">{it.title}</span>
@@ -766,29 +793,33 @@ export function CommandBar({
           </div>
         )}
 
-        {/* 主悬浮输入框卡片 */}
+        {/* 主悬浮输入框卡片（Raycast / Spotlight 双层微通透质感） */}
         <div
-          className="rounded-2xl transition-all"
+          className="rounded-2xl transition-all duration-150 backdrop-blur-md"
           style={{
-            backgroundColor: 'var(--bg-elevated)',
-            border: '1px solid var(--border-strong)',
-            boxShadow: 'var(--shadow-md)',
+            backgroundColor: 'var(--bg-glass)',
+            border: isFocused
+              ? '1px solid var(--border-strong)'
+              : '1px solid var(--border-default)',
+            boxShadow: isFocused
+              ? 'var(--shadow-md), 0 0 0 3px var(--ring-focus)'
+              : 'var(--shadow-float)',
           }}
         >
           {/* 聚焦任务轻提示条 */}
           {focusedItem && (
             <div
-              className="flex items-center justify-between px-3.5 py-1.5 text-[11px]"
+              className="flex items-center justify-between px-4 py-1.5 text-[11px]"
               style={{
                 borderBottom: '1px solid var(--border-subtle)',
                 color: 'var(--text-muted)',
               }}
             >
               <span className="truncate">
-                当前上下文聚焦{' '}
-                <strong className="font-seq" style={{ color: 'var(--text-primary)' }}>
+                聚焦{' '}
+                <span className="font-seq font-medium" style={{ color: 'var(--text-primary)' }}>
                   {formatSeq(focusedItem.seq)}
-                </strong>{' '}
+                </span>{' '}
                 {focusedItem.title}
               </span>
               <span className="shrink-0 hidden sm:inline">可直接说“补充要求 / 指给 @cc / 撤销”</span>
@@ -822,10 +853,16 @@ export function CommandBar({
                     </span>
                   )}
                   <div className="min-w-0 flex-1 leading-tight">
-                    <div className="truncate text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                    <div
+                      className="truncate text-[11px] font-medium"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
                       {u.fileName}
                     </div>
-                    <div className="text-[10px]" style={{ color: u.error ? 'var(--danger-color)' : 'var(--text-muted)' }}>
+                    <div
+                      className="text-[10px]"
+                      style={{ color: u.error ? 'var(--danger-color)' : 'var(--text-muted)' }}
+                    >
                       {u.uploading
                         ? '上传中…'
                         : u.error
@@ -838,11 +875,10 @@ export function CommandBar({
                   <button
                     type="button"
                     onClick={() => handleRemoveUpload(u)}
-                    className="rounded p-0.5 cursor-pointer shrink-0"
-                    style={{ color: 'var(--text-muted)' }}
+                    className="cuedo-icon-btn w-5 h-5 shrink-0"
                     aria-label="移除附件"
                   >
-                    <X size={12} />
+                    <X size={11.5} />
                   </button>
                 </div>
               ))}
@@ -850,7 +886,7 @@ export function CommandBar({
           )}
 
           {/* 输入与底部操作行 */}
-          <div className="flex items-end gap-2 px-3 py-2.5">
+          <div className="flex items-center gap-2 px-2.5 py-2">
             <input
               ref={fileInputRef}
               type="file"
@@ -866,49 +902,54 @@ export function CommandBar({
             <button
               type="button"
               title="上传附件或直接 Cmd+V 粘贴截图"
+              aria-label="上传附件"
               onClick={() => fileInputRef.current?.click()}
-              className="rounded-lg p-2 transition-colors cursor-pointer shrink-0"
-              style={{ color: 'var(--text-muted)' }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-                e.currentTarget.style.color = 'var(--text-primary)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'transparent';
-                e.currentTarget.style.color = 'var(--text-muted)';
-              }}
+              className="cuedo-icon-btn w-8 h-8 shrink-0"
             >
-              <Paperclip size={16} />
+              <Paperclip size={15} strokeWidth={1.8} />
             </button>
 
             <textarea
               ref={textareaRef}
               rows={1}
               value={text}
+              onFocus={() => setIsFocused(true)}
+              onBlur={() => setIsFocused(false)}
               onChange={(e) => {
                 setText(e.target.value);
                 detectMention(e.target.value, e.target.selectionStart ?? e.target.value.length);
               }}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
-              placeholder="一句话建单、改状态、@成员、#短号，或直接 Cmd+V 贴图…  (⌘K)"
-              className="flex-1 bg-transparent resize-none border-0 outline-none text-[13.5px] leading-relaxed py-1.5 max-h-[132px]"
+              placeholder="一句话建单、改状态、@成员、#短号，或直接 Cmd+V 贴图…"
+              className="flex-1 bg-transparent resize-none border-0 outline-none text-[13.5px] leading-[1.5] py-1.5 max-h-[128px]"
               style={{ color: 'var(--text-primary)' }}
             />
 
-            <button
-              type="button"
-              disabled={!canSend}
-              onClick={() => void handleSubmit()}
-              title="发送指令 (Enter)"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg transition-opacity cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed"
-              style={{
-                backgroundColor: 'var(--accent-bg)',
-                color: 'var(--accent-fg)',
-              }}
-            >
-              {submitting ? <Loader2 size={15} className="animate-spin" /> : <ArrowUp size={16} />}
-            </button>
+            <div className="flex items-center gap-2 shrink-0 pr-0.5">
+              {!text && !isFocused && (
+                <kbd className="cuedo-kbd hidden sm:inline-flex">⌘K</kbd>
+              )}
+
+              <button
+                type="button"
+                disabled={!canSend}
+                onClick={() => void handleSubmit()}
+                title="发送指令 (Enter)"
+                aria-label="发送指令"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-full transition-all cursor-pointer shrink-0 disabled:opacity-30 disabled:cursor-not-allowed"
+                style={{
+                  backgroundColor: 'var(--accent-bg)',
+                  color: 'var(--accent-fg)',
+                }}
+              >
+                {submitting ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <ArrowUp size={15} strokeWidth={2.2} />
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>
