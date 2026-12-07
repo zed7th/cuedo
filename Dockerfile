@@ -3,7 +3,7 @@
 # 基于官方 oven/bun:1.3-slim（Debian glibc 底座），确保：
 # 1. Vite 8 (Rolldown) 与 Tailwind CSS v4 (Oxide) 原生二进制构建零兼容隐患
 # 2. `bun build --compile` 编出的单文件 `cuedo` CLI 与运行阶段共享同一 glibc 环境
-# 3. 最终运行阶段仅保留生产依赖、前端静态产物与服务端代码，并以非 root 用户 bun 运行
+# 3. 最终运行阶段仅保留生产依赖、前端静态产物与服务端代码，保持精简开箱即用
 # ==============================================================================
 
 # ---------- 阶段 1：安装完整工作区依赖（供前端与 CLI 构建） ----------
@@ -45,7 +45,7 @@ COPY packages/cli/package.json packages/cli/package.json
 
 RUN bun install --frozen-lockfile --production
 
-# ---------- 阶段 4：极简非 root 生产运行阶段 ----------
+# ---------- 阶段 4：极简生产运行阶段 ----------
 FROM oven/bun:1.3-slim AS runtime
 WORKDIR /app
 
@@ -55,24 +55,21 @@ ENV NODE_ENV=production \
     CUEDO_STATIC_DIR=/app/packages/web/dist
 
 # 拷贝根元数据与 Bun isolated linker 依赖树（保留相对符号链接结构）
-COPY --from=prod-deps --chown=bun:bun /app/package.json /app/tsconfig.base.json ./
-COPY --from=prod-deps --chown=bun:bun /app/node_modules ./node_modules
-COPY --from=prod-deps --chown=bun:bun /app/packages/shared/node_modules ./packages/shared/node_modules
-COPY --from=prod-deps --chown=bun:bun /app/packages/server/node_modules ./packages/server/node_modules
+COPY --from=prod-deps /app/package.json /app/tsconfig.base.json ./
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/packages/shared/node_modules ./packages/shared/node_modules
+COPY --from=prod-deps /app/packages/server/node_modules ./packages/server/node_modules
 
 # 拷贝共享契约、服务端代码、前端静态构建产物及全局 cuedo CLI 二进制
-COPY --from=builder --chown=bun:bun /app/packages/shared/package.json ./packages/shared/package.json
-COPY --from=builder --chown=bun:bun /app/packages/shared/src ./packages/shared/src
-COPY --from=builder --chown=bun:bun /app/packages/server/package.json ./packages/server/package.json
-COPY --from=builder --chown=bun:bun /app/packages/server/src ./packages/server/src
-COPY --from=builder --chown=bun:bun /app/packages/web/dist ./packages/web/dist
+COPY --from=builder /app/packages/shared/package.json ./packages/shared/package.json
+COPY --from=builder /app/packages/shared/src ./packages/shared/src
+COPY --from=builder /app/packages/server/package.json ./packages/server/package.json
+COPY --from=builder /app/packages/server/src ./packages/server/src
+COPY --from=builder /app/packages/web/dist ./packages/web/dist
 COPY --from=builder /tmp/cuedo /usr/local/bin/cuedo
 
-# 拷贝自动修权与降权入口脚本（默认由 root 修复挂载卷属主后通过 setpriv 降权为 bun）
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
-    && mkdir -p /app/data/blobs \
-    && chown -R bun:bun /app/data
+# 初始化数据持久化目录与本地附件子目录
+RUN mkdir -p /app/data/blobs
 
 EXPOSE 3000
 VOLUME ["/app/data"]
@@ -81,5 +78,4 @@ VOLUME ["/app/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD bun -e "const port = process.env.CUEDO_PORT || '3000'; const res = await fetch('http://127.0.0.1:' + port + '/api/v1/health'); if (!res.ok) process.exit(1);"
 
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["bun", "packages/server/src/index.ts"]

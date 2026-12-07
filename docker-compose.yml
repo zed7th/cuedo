@@ -2,7 +2,7 @@
 # CueDo V1 自托管 Docker Compose 一键部署配置
 # 快速启动：
 #   1. （可选）cp .env.example .env，按需填入 LLM API Key 或 S3/R2 凭证
-#   2. docker compose up -d --build（首次启动自动创建并修正 ./data 权限）
+#   2. docker compose up -d --build（首次启动自动创建 ./data 持久化目录）
 #   3. 访问 http://localhost:3000 完成首次初始化
 # ==============================================================================
 
