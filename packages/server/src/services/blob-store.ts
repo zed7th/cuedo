@@ -1,10 +1,28 @@
-import { S3Client } from 'bun';
-import { mkdirSync } from 'node:fs';
-import { mkdir, rm, stat } from 'node:fs/promises';
-import { dirname, resolve, sep } from 'node:path';
+import type { S3Client as BunS3Client } from 'bun';
+import { createReadStream, mkdirSync } from 'node:fs';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve, sep } from 'node:path';
+import { Readable } from 'node:stream';
+import { pathToFileURL } from 'node:url';
 import type { StorageDriver } from '@cuedo/shared';
 import { Errors } from '../errors.ts';
 import type { S3RuntimeConfig, SettingsService } from './settings.ts';
+
+/** 运行时延迟加载 Bun 内置 S3Client，避免 @hono/cli 在 Node 下打包失败 */
+function loadBunS3ClientConstructor(): typeof BunS3Client {
+  if (typeof Bun === 'undefined') {
+    throw Errors.validation('S3BlobStore 仅支持在 Bun 运行时中启用');
+  }
+  const base =
+    typeof import.meta.url === 'string' && import.meta.url.startsWith('file:')
+      ? import.meta.url
+      : pathToFileURL(join(process.cwd(), 'package.json')).href;
+  const req = createRequire(base);
+  const bunMod = 'bun';
+  const { S3Client } = req(bunMod) as { S3Client: typeof BunS3Client };
+  return S3Client;
+}
 
 /** 规格第 9 节定义的极薄 BlobStore 抽象接口 */
 export interface BlobGetResult {
@@ -124,7 +142,13 @@ export class LocalBlobStore implements BlobStore {
   async put(key: string, data: Uint8Array | Blob, _contentType: string): Promise<void> {
     const fullPath = this.resolveSafePath(key);
     await mkdir(dirname(fullPath), { recursive: true });
-    await Bun.write(fullPath, data);
+    if (typeof Bun !== 'undefined') {
+      await Bun.write(fullPath, data);
+      return;
+    }
+    const bytes =
+      data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer());
+    await writeFile(fullPath, bytes);
   }
 
   async get(
@@ -141,7 +165,6 @@ export class LocalBlobStore implements BlobStore {
 
     const size = fileStat.size;
     const etag = `"${size.toString(16)}-${Math.trunc(fileStat.mtimeMs).toString(16)}"`;
-    const file = Bun.file(fullPath);
 
     if (size === 0) {
       return {
@@ -163,11 +186,24 @@ export class LocalBlobStore implements BlobStore {
         ? Math.max(start, Math.min(range.end, size - 1))
         : size - 1;
 
-    // BunFile.slice 接收左闭右开区间 [start, end + 1)
-    const sliced = start === 0 && end === size - 1 ? file : file.slice(start, end + 1);
+    if (typeof Bun !== 'undefined') {
+      const file = Bun.file(fullPath);
+      // BunFile.slice 接收左闭右开区间 [start, end + 1)
+      const sliced = start === 0 && end === size - 1 ? file : file.slice(start, end + 1);
 
+      return {
+        stream: sliced.stream() as ReadableStream<Uint8Array>,
+        size,
+        start,
+        end,
+        etag,
+      };
+    }
+
+    // Node.js 运行时回落（供 @hono/cli 内存态调试使用）
+    const nodeStream = createReadStream(fullPath, { start, end });
     return {
-      stream: sliced.stream() as ReadableStream<Uint8Array>,
+      stream: Readable.toWeb(nodeStream) as unknown as ReadableStream<Uint8Array>,
       size,
       start,
       end,
@@ -186,13 +222,14 @@ export class LocalBlobStore implements BlobStore {
  */
 export class S3BlobStore implements BlobStore {
   public readonly driver: StorageDriver = 's3';
-  private readonly client: S3Client;
+  private readonly client: BunS3Client;
 
   constructor(config: S3RuntimeConfig) {
     if (!config.bucket || !config.accessKeyId || !config.secretAccessKey) {
       throw Errors.validation('S3 存储配置不完整，请检查 bucket 与访问密钥');
     }
-    this.client = new S3Client({
+    const S3ClientCtor = loadBunS3ClientConstructor();
+    this.client = new S3ClientCtor({
       endpoint: config.endpoint || undefined,
       bucket: config.bucket,
       region: config.region || 'auto',

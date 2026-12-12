@@ -1,10 +1,143 @@
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { drizzle, type BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
+import { SQLiteBunSession } from 'drizzle-orm/bun-sqlite/session';
+import {
+  createTableRelationsHelpers,
+  extractTablesRelationalConfig,
+} from 'drizzle-orm/relations';
+import { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core/db';
+import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core/dialect';
 import { schema } from './schema.ts';
 
 export type AppDb = BunSQLiteDatabase<typeof schema>;
+
+/** 获取兼容 file: 与 @hono/cli data: 模块上下文的 require 加载器 */
+function getRuntimeRequire(): NodeRequire {
+  const base =
+    typeof import.meta.url === 'string' && import.meta.url.startsWith('file:')
+      ? import.meta.url
+      : pathToFileURL(join(process.cwd(), 'package.json')).href;
+  return createRequire(base);
+}
+
+/** 将 Drizzle 绑定参数归一化为 node:sqlite 可接受的原始标量 */
+function normalizeNodeSqliteParams(params: unknown[]): unknown[] {
+  return params.map((p) => {
+    if (p === undefined) return null;
+    if (typeof p === 'boolean') return p ? 1 : 0;
+    return p;
+  });
+}
+
+/**
+ * 在 Node.js 运行时（如 @hono/cli）基于内置 node:sqlite 构造与 bun:sqlite 同构的客户端包装
+ */
+function openNodeSqliteCompat(dbPath: string): Database {
+  const req = getRuntimeRequire();
+  const nodeSqliteMod = 'node:sqlite';
+  const { DatabaseSync } = req(nodeSqliteMod) as {
+    DatabaseSync: new (path: string) => {
+      exec: (sql: string) => void;
+      prepare: (sql: string) => {
+        run: (...params: unknown[]) => unknown;
+        all: (...params: unknown[]) => unknown[];
+        setReturnArrays: (enabled: boolean) => void;
+      };
+      close: () => void;
+    };
+  };
+
+  const nativeDb = new DatabaseSync(dbPath);
+  const compat = {
+    exec(sql: string) {
+      nativeDb.exec(sql);
+    },
+    prepare(sql: string) {
+      const stmt = nativeDb.prepare(sql);
+      return {
+        run(...params: unknown[]) {
+          return stmt.run(...normalizeNodeSqliteParams(params));
+        },
+        all(...params: unknown[]) {
+          stmt.setReturnArrays(false);
+          return stmt.all(...normalizeNodeSqliteParams(params));
+        },
+        values(...params: unknown[]) {
+          stmt.setReturnArrays(true);
+          return stmt.all(...normalizeNodeSqliteParams(params));
+        },
+      };
+    },
+    transaction<T extends (...args: unknown[]) => unknown>(fn: T) {
+      const runWithMode =
+        (mode: 'DEFERRED' | 'IMMEDIATE' | 'EXCLUSIVE') =>
+        (...args: Parameters<T>): ReturnType<T> => {
+          nativeDb.exec(`BEGIN ${mode}`);
+          try {
+            const res = fn(...args) as ReturnType<T>;
+            nativeDb.exec('COMMIT');
+            return res;
+          } catch (err) {
+            try {
+              nativeDb.exec('ROLLBACK');
+            } catch {
+              // 忽略回滚二次异常
+            }
+            throw err;
+          }
+        };
+      const wrapped = runWithMode('DEFERRED') as ReturnType<typeof runWithMode> & {
+        deferred: typeof runWithMode extends (...a: never[]) => infer R ? R : never;
+        immediate: typeof runWithMode extends (...a: never[]) => infer R ? R : never;
+        exclusive: typeof runWithMode extends (...a: never[]) => infer R ? R : never;
+      };
+      wrapped.deferred = runWithMode('DEFERRED');
+      wrapped.immediate = runWithMode('IMMEDIATE');
+      wrapped.exclusive = runWithMode('EXCLUSIVE');
+      return wrapped;
+    },
+    close() {
+      nativeDb.close();
+    },
+  };
+
+  return compat as unknown as Database;
+}
+
+/** 按当前运行时打开 SQLite 连接（Bun 走原生 bun:sqlite，Node/@hono/cli 走内置 node:sqlite） */
+function openSqliteDatabase(dbPath: string): Database {
+  if (typeof Bun !== 'undefined') {
+    const req = getRuntimeRequire();
+    const bunSqliteMod = 'bun:sqlite';
+    const { Database: BunDatabase } = req(bunSqliteMod) as {
+      Database: typeof Database;
+    };
+    return new BunDatabase(dbPath, { create: true });
+  }
+  return openNodeSqliteCompat(dbPath);
+}
+
+/** 基于同步 SQLite 客户端构造 Drizzle 实例（避免静态引入 bun:sqlite 阻断 @hono/cli 打包） */
+function createDrizzleInstance(client: Database): AppDb {
+  const dialect = new SQLiteSyncDialect();
+  const tablesConfig = extractTablesRelationalConfig(
+    schema,
+    createTableRelationsHelpers,
+  );
+  const relationalSchema = {
+    fullSchema: schema,
+    schema: tablesConfig.tables,
+    tableNamesMap: tablesConfig.tableNamesMap,
+  };
+  const session = new SQLiteBunSession(client, dialect, relationalSchema, {});
+  const db = new BaseSQLiteDatabase('sync', dialect, session, relationalSchema);
+  (db as unknown as { $client: Database }).$client = client;
+  return db as unknown as AppDb;
+}
 
 /** 幂等初始化全量表结构与索引的 DDL 语句 */
 const INIT_SQL = `
@@ -203,7 +336,7 @@ export function createDatabase(dbPath: string): { sqlite: Database; db: AppDb } 
 
   let sqlite: Database | undefined;
   try {
-    sqlite = new Database(dbPath, { create: true });
+    sqlite = openSqliteDatabase(dbPath);
 
     // 按规格强制启用 WAL 模式、外键约束与并发写超时等待
     sqlite.exec('PRAGMA journal_mode = WAL;');
@@ -240,6 +373,6 @@ export function createDatabase(dbPath: string): { sqlite: Database; db: AppDb } 
   // 幂等建表与索引初始化
   sqlite.exec(INIT_SQL);
 
-  const db = drizzle(sqlite, { schema });
+  const db = createDrizzleInstance(sqlite);
   return { sqlite, db };
 }

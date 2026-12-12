@@ -1,4 +1,10 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from 'node:crypto';
 import { API_TOKEN_DISPLAY_PREFIX_LENGTH, API_TOKEN_PREFIX } from '@cuedo/shared';
 
 /** Session Cookie 名称与默认有效期（30 天） */
@@ -33,15 +39,32 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
-/** 使用 Bun 内置 argon2id 对人类账号密码做哈希 */
+/** 使用 Bun 内置 argon2id 对人类账号密码做哈希（Node/@hono/cli 内存调试环境回落 scrypt） */
 export async function hashPassword(password: string): Promise<string> {
-  return Bun.password.hash(password, {
-    algorithm: 'argon2id',
-  });
+  if (typeof Bun !== 'undefined') {
+    return Bun.password.hash(password, {
+      algorithm: 'argon2id',
+    });
+  }
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  return `$scrypt$${salt}$${derived}`;
 }
 
 /** 校验人类账号明文密码与哈希是否匹配 */
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  if (hash.startsWith('$scrypt$')) {
+    const parts = hash.split('$');
+    if (parts.length !== 4) return false;
+    const salt = parts[2];
+    const expected = parts[3];
+    if (!salt || !expected) return false;
+    const derived = scryptSync(password, salt, 64).toString('hex');
+    return constantTimeEqual(derived, expected);
+  }
+  if (typeof Bun === 'undefined') {
+    return false;
+  }
   try {
     return await Bun.password.verify(password, hash);
   } catch {

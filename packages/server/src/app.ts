@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { Hono } from 'hono';
 import {
@@ -44,7 +44,7 @@ const STATIC_MIME_TYPES: Record<string, string> = {
 function resolveStaticDir(explicitDir?: string): string | null {
   const candidates = [
     explicitDir,
-    resolve(import.meta.dir, '../../web/dist'),
+    import.meta.dir ? resolve(import.meta.dir, '../../web/dist') : undefined,
     resolve(process.cwd(), 'packages/web/dist'),
   ].filter((p): p is string => Boolean(p && p.trim().length > 0));
 
@@ -125,7 +125,11 @@ export function createApp(options: CreateAppContextOptions = {}): {
           const mime =
             STATIC_MIME_TYPES[ext] ?? 'application/octet-stream';
           const isHashedAsset = decodedPath.startsWith('assets/');
-          return new Response(Bun.file(candidate), {
+          const body =
+            typeof Bun !== 'undefined'
+              ? Bun.file(candidate)
+              : readFileSync(candidate);
+          return new Response(body, {
             status: 200,
             headers: {
               'Content-Type': mime,
@@ -138,7 +142,11 @@ export function createApp(options: CreateAppContextOptions = {}): {
       }
 
       // SPA History Fallback：非静态文件路由回落到 index.html
-      return new Response(Bun.file(indexHtmlPath), {
+      const indexBody =
+        typeof Bun !== 'undefined'
+          ? Bun.file(indexHtmlPath)
+          : readFileSync(indexHtmlPath);
+      return new Response(indexBody, {
         status: 200,
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
