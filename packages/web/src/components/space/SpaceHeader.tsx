@@ -18,9 +18,15 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { PRIORITY_META } from '../../lib/format.ts';
+import { PRIORITY_META } from '@/lib/format.ts';
+import { cn } from '@/lib/utils.ts';
+import { Button } from '../ui/button.tsx';
 import { CustomCheckbox } from '../ui/CustomCheckbox.tsx';
 import { CustomSelect, type SelectOption } from '../ui/CustomSelect.tsx';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover.tsx';
+import { Separator } from '../ui/separator.tsx';
+import { Tabs, TabsList, TabsTrigger } from '../ui/tabs.tsx';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip.tsx';
 
 export type SpaceViewMode = 'list' | 'board';
 
@@ -54,10 +60,10 @@ interface SpaceHeaderProps {
 }
 
 /**
- * Space 极简 52px 单行顶栏（对标 Linear / Things 3）
- * - 左侧：干净空间标题与极轻计数
- * - 右侧：可展开搜索胶囊、自定义 Popover 筛选按钮、分段视图切换（列表/看板）、极简 ··· 设置入口
- * - 平时 0 筛选横条占位；仅在有激活筛选条件时于下方浮现精致小 Filter Pill
+ * Space 极简 52px 单行顶栏（Linear Light-First + shadcn/ui Popover / Tabs）
+ * - 左侧：干净空间标题与等宽计数
+ * - 右侧：可展开搜索胶囊、Popover 筛选浮层、Segmented Tabs 视图切换（列表/看板）、空间设置入口
+ * - 平时 0 筛选横条占位；仅在有激活筛选条件时按需展示轻盈 Filter Pill
  */
 export function SpaceHeader({
   space,
@@ -74,42 +80,18 @@ export function SpaceHeader({
   const [searchOpen, setSearchOpen] = useState(Boolean(filters.keyword));
   const [filterOpen, setFilterOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const filterPopoverRef = useRef<HTMLDivElement>(null);
 
   const isPrivate = space.member_count <= 1;
 
-  // 同步外部清空筛选时收起搜索框
   useEffect(() => {
     if (filters.keyword) setSearchOpen(true);
   }, [filters.keyword]);
 
-  // 打开搜索时自动聚焦
   useEffect(() => {
     if (searchOpen) {
       window.requestAnimationFrame(() => searchInputRef.current?.focus());
     }
   }, [searchOpen]);
-
-  // 点击外部或按 Esc 关闭筛选 Popover（放行 Portal 下拉菜单内点击）
-  useEffect(() => {
-    if (!filterOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      const target = e.target as Element | null;
-      if (target?.closest?.('[data-cuedo-portal-menu]')) return;
-      if (filterPopoverRef.current && !filterPopoverRef.current.contains(target as Node)) {
-        setFilterOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFilterOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [filterOpen]);
 
   const activeFilterCount =
     (filters.assignee ? 1 : 0) +
@@ -119,7 +101,6 @@ export function SpaceHeader({
 
   const hasAnyFilter = Boolean(filters.keyword) || activeFilterCount > 0;
 
-  // 构建自定义下拉选项
   const assigneeOptions: SelectOption<string>[] = useMemo(
     () => [
       { value: '', label: '全部负责人' },
@@ -130,9 +111,9 @@ export function SpaceHeader({
         sublabel: `@${m.actor.handle}`,
         icon:
           m.actor.kind === 'agent' ? (
-            <Bot size={12} style={{ color: 'var(--doing-color)' }} />
+            <Bot size={12} className="text-[var(--doing-color)]" />
           ) : (
-            <User size={12} style={{ color: 'var(--text-muted)' }} />
+            <User size={12} className="text-[var(--text-muted)]" />
           ),
       })),
     ],
@@ -147,7 +128,7 @@ export function SpaceHeader({
         label: PRIORITY_META[p].label,
         icon: (
           <span
-            className="w-1.5 h-1.5 rounded-full"
+            className="size-1.5 rounded-full"
             style={{
               backgroundColor:
                 p === 'urgent'
@@ -182,62 +163,47 @@ export function SpaceHeader({
   }, [filters.assignee, members]);
 
   return (
-    <header
-      className="shrink-0 z-20"
-      style={{
-        backgroundColor: 'var(--bg-canvas)',
-        borderBottom: '1px solid var(--border-subtle)',
-      }}
-    >
+    <header className="shrink-0 z-20 bg-[var(--surface-workspace)] border-b border-[var(--border-subtle)]">
       {/* 唯一一行极简 52px Header */}
       <div className="flex items-center justify-between gap-3 px-4 md:px-6 h-[52px]">
-        {/* 左侧：干净标题与极轻计数 */}
+        {/* 左侧：干净标题与等宽计数 */}
         <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-sm"
             onClick={onOpenMobileSidebar}
-            className="md:hidden cuedo-icon-btn w-7 h-7 shrink-0"
+            className="md:hidden shrink-0"
             aria-label="打开导航栏"
           >
             <Menu size={16} />
-          </button>
+          </Button>
 
-          <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>
-            {isPrivate ? <Lock size={13.5} strokeWidth={1.8} /> : <Hash size={14} strokeWidth={1.8} />}
+          <span className="shrink-0 text-[var(--text-muted)]">
+            {isPrivate ? (
+              <Lock size={13.5} strokeWidth={1.8} />
+            ) : (
+              <Hash size={14} strokeWidth={1.8} />
+            )}
           </span>
 
-          <h1
-            className="text-[14px] font-medium tracking-[-0.015em] truncate"
-            style={{ color: 'var(--text-primary)' }}
-          >
+          <h1 className="text-[14px] font-medium tracking-[-0.015em] truncate text-[var(--text-primary)]">
             {space.name}
           </h1>
 
           {totalCount > 0 && (
-            <span
-              className="font-seq text-[12px] shrink-0 select-none"
-              style={{ color: 'var(--text-muted)' }}
-            >
+            <span className="font-seq text-[12px] shrink-0 select-none text-[var(--text-muted)]">
               {totalCount}
             </span>
           )}
         </div>
 
-        {/* 右侧：精致搜索胶囊 + 自定义筛选 Popover + 分段视图切换 + 克制设置图标 */}
+        {/* 右侧：可展开搜索胶囊 + Popover 筛选 + Segmented Tabs 视图切换 + 空间设置 */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* 可展开极简搜索胶囊 */}
           {searchOpen ? (
-            <div
-              className="relative flex items-center h-7 w-[170px] sm:w-[206px] rounded-[7px] transition-all"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                border: '1px solid var(--border-default)',
-              }}
-            >
+            <div className="relative flex items-center h-7 w-[170px] sm:w-[208px] rounded-[7px] bg-[var(--surface-card)] border border-[var(--border-default)] shadow-[var(--shadow-xs)] focus-within:border-[var(--ring-border)] focus-within:ring-[3px] focus-within:ring-[var(--ring-focus)] transition-all">
               <Search
                 size={12.5}
-                className="absolute left-2.5 pointer-events-none"
-                style={{ color: 'var(--text-muted)' }}
+                className="absolute left-2.5 pointer-events-none text-[var(--text-muted)]"
               />
               <input
                 ref={searchInputRef}
@@ -254,8 +220,7 @@ export function SpaceHeader({
                   if (!filters.keyword.trim()) setSearchOpen(false);
                 }}
                 placeholder="搜索任务…"
-                className="w-full h-full bg-transparent border-0 outline-none pl-7 pr-6 text-[12px]"
-                style={{ color: 'var(--text-primary)' }}
+                className="w-full h-full bg-transparent border-0 outline-none pl-7 pr-6 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
               />
               <button
                 type="button"
@@ -265,220 +230,150 @@ export function SpaceHeader({
                   setSearchOpen(false);
                 }}
                 aria-label="关闭搜索"
-                className="absolute right-1.5 p-0.5 rounded cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
+                className="absolute right-1.5 p-0.5 rounded cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X size={11.5} />
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              title="搜索当前空间"
-              aria-label="搜索当前空间"
-              className="cuedo-icon-btn w-7 h-7"
-            >
-              <Search size={14} strokeWidth={1.85} />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="搜索当前空间"
+                >
+                  <Search size={14} strokeWidth={1.85} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">搜索当前空间</TooltipContent>
+            </Tooltip>
           )}
 
-          {/* 自定义 Popover 筛选按钮 */}
-          <div ref={filterPopoverRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setFilterOpen((v) => !v)}
-              title="筛选任务"
-              className="h-7 inline-flex items-center gap-1.5 rounded-[7px] px-2 text-[12px] font-medium transition-colors cursor-pointer"
-              style={{
-                backgroundColor:
-                  filterOpen || activeFilterCount > 0 ? 'var(--bg-hover)' : 'transparent',
-                color:
-                  filterOpen || activeFilterCount > 0
-                    ? 'var(--text-primary)'
-                    : 'var(--text-secondary)',
-                border:
-                  activeFilterCount > 0
-                    ? '1px solid var(--border-default)'
-                    : '1px solid transparent',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-                e.currentTarget.style.color = 'var(--text-primary)';
-              }}
-              onMouseLeave={(e) => {
-                if (!filterOpen && activeFilterCount === 0) {
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                  e.currentTarget.style.color = 'var(--text-secondary)';
-                }
-              }}
-            >
-              <ListFilter size={13.5} strokeWidth={1.85} />
-              <span className="hidden sm:inline">筛选</span>
-              {activeFilterCount > 0 && (
-                <span
-                  className="font-seq text-[10px] font-medium w-4 h-4 rounded-full inline-flex items-center justify-center leading-none"
-                  style={{
-                    backgroundColor: 'var(--accent-bg)',
-                    color: 'var(--accent-fg)',
-                  }}
-                >
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-
-            {filterOpen && (
-              <div
-                className="absolute right-0 top-full mt-2 z-50 w-[268px] rounded-xl p-3.5 space-y-3 animate-popover-in"
-                style={{
-                  backgroundColor: 'var(--bg-elevated)',
-                  border: '1px solid var(--border-default)',
-                  boxShadow: 'var(--shadow-md)',
-                }}
+          {/* shadcn Popover 筛选浮层 */}
+          <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant={activeFilterCount > 0 ? 'secondary' : 'ghost'}
+                size="sm"
+                className={cn(
+                  'gap-1.5 px-2',
+                  filterOpen && 'bg-[var(--bg-hover)] text-[var(--text-primary)]',
+                )}
+                aria-label="筛选任务"
               >
-                <div className="flex items-center justify-between">
-                  <span
-                    className="text-[11.5px] font-medium"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    筛选条件
+                <ListFilter size={13.5} strokeWidth={1.85} />
+                <span className="hidden sm:inline">筛选</span>
+                {activeFilterCount > 0 && (
+                  <span className="font-seq text-[10px] font-medium size-4 rounded-full inline-flex items-center justify-center leading-none bg-[var(--accent-bg)] text-[var(--accent-fg)]">
+                    {activeFilterCount}
                   </span>
-                  {hasAnyFilter && (
-                    <button
-                      type="button"
-                      onClick={() => onChangeFilters(EMPTY_FILTERS)}
-                      className="text-[11px] cursor-pointer transition-colors"
-                      style={{ color: 'var(--text-muted)' }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.color = 'var(--text-primary)';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.color = 'var(--text-muted)';
-                      }}
-                    >
-                      重置全部
-                    </button>
-                  )}
+                )}
+              </Button>
+            </PopoverTrigger>
+
+            <PopoverContent align="end" className="w-[268px] space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11.5px] font-medium text-[var(--text-primary)]">
+                  筛选条件
+                </span>
+                {hasAnyFilter && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeFilters(EMPTY_FILTERS)}
+                    className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+                  >
+                    重置全部
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2.5">
+                <div>
+                  <div className="text-[11px] mb-1 text-[var(--text-muted)]">负责人</div>
+                  <CustomSelect
+                    value={filters.assignee}
+                    options={assigneeOptions}
+                    onChange={(val) => onChangeFilters({ ...filters, assignee: val })}
+                    ariaLabel="按负责人筛选"
+                  />
                 </div>
 
-                <div className="space-y-2.5">
-                  <div>
-                    <div className="text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                      负责人
-                    </div>
-                    <CustomSelect
-                      value={filters.assignee}
-                      options={assigneeOptions}
-                      onChange={(val) => onChangeFilters({ ...filters, assignee: val })}
-                      ariaLabel="按负责人筛选"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                      优先级
-                    </div>
-                    <CustomSelect
-                      value={filters.priority}
-                      options={priorityOptions}
-                      onChange={(val) => onChangeFilters({ ...filters, priority: val })}
-                      ariaLabel="按优先级筛选"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                      标签
-                    </div>
-                    <CustomSelect
-                      value={filters.tag}
-                      options={tagOptions}
-                      onChange={(val) => onChangeFilters({ ...filters, tag: val })}
-                      ariaLabel="按标签筛选"
-                    />
-                  </div>
+                <div>
+                  <div className="text-[11px] mb-1 text-[var(--text-muted)]">优先级</div>
+                  <CustomSelect
+                    value={filters.priority}
+                    options={priorityOptions}
+                    onChange={(val) => onChangeFilters({ ...filters, priority: val })}
+                    ariaLabel="按优先级筛选"
+                  />
                 </div>
 
-                <div
-                  className="pt-2.5"
-                  style={{ borderTop: '1px solid var(--border-subtle)' }}
-                >
-                  <CustomCheckbox
-                    checked={filters.includeCanceled}
-                    onChange={(checked) =>
-                      onChangeFilters({ ...filters, includeCanceled: checked })
-                    }
-                    label="显示已取消的任务"
+                <div>
+                  <div className="text-[11px] mb-1 text-[var(--text-muted)]">标签</div>
+                  <CustomSelect
+                    value={filters.tag}
+                    options={tagOptions}
+                    onChange={(val) => onChangeFilters({ ...filters, tag: val })}
+                    ariaLabel="按标签筛选"
                   />
                 </div>
               </div>
-            )}
-          </div>
 
-          <span
-            className="hidden sm:block h-3.5 w-px mx-1"
-            style={{ backgroundColor: 'var(--border-subtle)' }}
-          />
+              <Separator />
 
-          {/* 精致分段视图切换（列表 / 看板） */}
-          <div
-            className="inline-flex items-center h-7 rounded-[7px] p-[2px] text-[12px]"
-            style={{
-              backgroundColor: 'var(--bg-subtle)',
-              border: '1px solid var(--border-subtle)',
+              <CustomCheckbox
+                checked={filters.includeCanceled}
+                onChange={(checked) =>
+                  onChangeFilters({ ...filters, includeCanceled: checked })
+                }
+                label="显示已取消的任务"
+              />
+            </PopoverContent>
+          </Popover>
+
+          <Separator orientation="vertical" className="hidden sm:block h-3.5 mx-1" />
+
+          {/* shadcn Segmented Tabs 视图切换（列表 / 看板） */}
+          <Tabs
+            value={viewMode}
+            onValueChange={(v) => {
+              if (v === 'list' || v === 'board') onChangeViewMode(v);
             }}
           >
-            <button
-              type="button"
-              onClick={() => onChangeViewMode('list')}
-              className="h-full inline-flex items-center gap-1.5 rounded-[5px] px-2.5 font-medium transition-all cursor-pointer"
-              style={{
-                backgroundColor: viewMode === 'list' ? 'var(--bg-surface)' : 'transparent',
-                color: viewMode === 'list' ? 'var(--text-primary)' : 'var(--text-muted)',
-                boxShadow: viewMode === 'list' ? 'var(--shadow-xs)' : 'none',
-              }}
-            >
-              <ListTodo size={12.5} strokeWidth={1.9} />
-              <span className="hidden sm:inline">列表</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeViewMode('board')}
-              className="h-full inline-flex items-center gap-1.5 rounded-[5px] px-2.5 font-medium transition-all cursor-pointer"
-              style={{
-                backgroundColor: viewMode === 'board' ? 'var(--bg-surface)' : 'transparent',
-                color: viewMode === 'board' ? 'var(--text-primary)' : 'var(--text-muted)',
-                boxShadow: viewMode === 'board' ? 'var(--shadow-xs)' : 'none',
-              }}
-            >
-              <Columns3 size={12.5} strokeWidth={1.9} />
-              <span className="hidden sm:inline">看板</span>
-            </button>
-          </div>
+            <TabsList variant="segmented">
+              <TabsTrigger value="list">
+                <ListTodo size={12.5} strokeWidth={1.9} />
+                <span className="hidden sm:inline">列表</span>
+              </TabsTrigger>
+              <TabsTrigger value="board">
+                <Columns3 size={12.5} strokeWidth={1.9} />
+                <span className="hidden sm:inline">看板</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-          {/* 克制的 ··· 空间设置图标 */}
-          <button
-            type="button"
-            onClick={onOpenSpaceSettings}
-            title="空间设置（成员 / 邀请 / Git 同步 / Webhook）"
-            aria-label="空间设置"
-            className="cuedo-icon-btn w-7 h-7"
-          >
-            <MoreHorizontal size={15} />
-          </button>
+          {/* 空间设置图标 */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={onOpenSpaceSettings}
+                aria-label="空间设置"
+              >
+                <MoreHorizontal size={15} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">空间设置（成员 / 邀请 / Git / Webhook）</TooltipContent>
+          </Tooltip>
         </div>
       </div>
 
       {/* 仅当有激活筛选条件时按需浮现精致小 Filter Pill，平时 0 占位 */}
       {hasAnyFilter && (
-        <div
-          className="flex items-center flex-wrap gap-1.5 px-4 md:px-6 py-1.5 text-[11.5px]"
-          style={{
-            backgroundColor: 'var(--bg-canvas)',
-            borderTop: '1px solid var(--border-subtle)',
-          }}
-        >
+        <div className="flex items-center flex-wrap gap-1.5 px-4 md:px-6 py-1.5 text-[11.5px] bg-[var(--surface-workspace)] border-t border-[var(--border-subtle)]">
           {filters.keyword && (
             <FilterPill
               label={`搜索：${filters.keyword}`}
@@ -513,25 +408,17 @@ export function SpaceHeader({
             />
           )}
 
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => {
               onChangeFilters(EMPTY_FILTERS);
               setSearchOpen(false);
             }}
-            className="ml-1 text-[11px] px-1.5 py-0.5 rounded transition-colors cursor-pointer"
-            style={{ color: 'var(--text-muted)' }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.color = 'var(--text-primary)';
-              e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.color = 'var(--text-muted)';
-              e.currentTarget.style.backgroundColor = 'transparent';
-            }}
+            className="ml-1 h-5 px-1.5 text-[11px] text-[var(--text-muted)]"
           >
             清除全部
-          </button>
+          </Button>
         </div>
       )}
     </header>
@@ -541,29 +428,13 @@ export function SpaceHeader({
 /** 精致轻盈的激活筛选小药丸 */
 function FilterPill({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <span
-      className="inline-flex items-center gap-1 rounded-full pl-2.5 pr-1.5 py-[2px] text-[11.5px]"
-      style={{
-        backgroundColor: 'var(--bg-subtle)',
-        border: '1px solid var(--border-default)',
-        color: 'var(--text-secondary)',
-      }}
-    >
+    <span className="inline-flex items-center gap-1 rounded-full pl-2.5 pr-1.5 py-[2px] text-[11.5px] bg-[var(--surface-card)] border border-[var(--border-default)] text-[var(--text-secondary)] shadow-[var(--shadow-xs)]">
       <span>{label}</span>
       <button
         type="button"
         onClick={onRemove}
         aria-label={`移除 ${label}`}
-        className="rounded-full p-0.5 cursor-pointer transition-colors"
-        style={{ color: 'var(--text-muted)' }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.color = 'var(--text-primary)';
-          e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.color = 'var(--text-muted)';
-          e.currentTarget.style.backgroundColor = 'transparent';
-        }}
+        className="rounded-full p-0.5 cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
       >
         <X size={10.5} />
       </button>

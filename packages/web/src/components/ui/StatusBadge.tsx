@@ -1,7 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
 import { ITEM_STATUSES, type ItemStatus } from '@cuedo/shared';
 import { Ban, Check, Circle, CircleDot } from 'lucide-react';
-import { STATUS_META } from '../../lib/format.ts';
+import { STATUS_META } from '@/lib/format.ts';
+import { cn } from '@/lib/utils.ts';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './dropdown-menu.tsx';
 
 interface StatusIconProps {
   status: ItemStatus;
@@ -9,7 +15,7 @@ interface StatusIconProps {
   pulse?: boolean;
 }
 
-/** 任务状态极简符号（Cue 采用精致琥珀信号微光点） */
+/** 任务状态极简符号（Cue 采用温润琥珀信号微光点） */
 export function StatusIcon({ status, size = 14, pulse = true }: StatusIconProps) {
   if (status === 'cue') {
     const dotSize = Math.max(6, Math.round(size * 0.54));
@@ -19,7 +25,7 @@ export function StatusIcon({ status, size = 14, pulse = true }: StatusIconProps)
         style={{ width: size, height: size }}
       >
         <span
-          className={`inline-block rounded-full ${pulse ? 'cue-dot-pulse' : ''}`}
+          className={cn('inline-block rounded-full', pulse && 'cue-dot-pulse')}
           style={{
             width: dotSize,
             height: dotSize,
@@ -84,9 +90,10 @@ export function StatusBadge({ status, compact = false }: StatusBadgeProps) {
   const meta = STATUS_META[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full font-medium leading-none select-none ${
-        compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
-      }`}
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full font-medium leading-none select-none',
+        compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs',
+      )}
       style={{
         color: meta.color,
         backgroundColor: meta.bg,
@@ -107,7 +114,7 @@ interface StatusQuickPickerProps {
   size?: number;
 }
 
-/** 行内状态小圆点快切菜单 */
+/** 行内状态小圆点快切菜单（基于 shadcn/ui DropdownMenu + Radix Portal） */
 export function StatusQuickPicker({
   status,
   onSelect,
@@ -115,98 +122,53 @@ export function StatusQuickPicker({
   includeCanceled = true,
   size = 14,
 }: StatusQuickPickerProps) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [open]);
-
   const options = includeCanceled
     ? ITEM_STATUSES
     : ITEM_STATUSES.filter((s) => s !== 'canceled');
 
   return (
-    <div ref={rootRef} className="relative inline-flex items-center">
-      <button
-        type="button"
-        disabled={disabled}
-        title={`状态：${STATUS_META[status].label}（点击切换）`}
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-        className="inline-flex items-center justify-center rounded-md p-1 transition-colors cursor-pointer disabled:opacity-50"
-        style={{ backgroundColor: open ? 'var(--bg-hover)' : 'transparent' }}
-        onMouseEnter={(e) => {
-          if (!open) e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-        }}
-        onMouseLeave={(e) => {
-          if (!open) e.currentTarget.style.backgroundColor = 'transparent';
-        }}
-      >
-        <StatusIcon status={status} size={size} />
-      </button>
-
-      {open && (
-        <div
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={disabled}>
+        <button
+          type="button"
+          title={`状态：${STATUS_META[status].label}（点击切换）`}
+          aria-label={`切换状态，当前：${STATUS_META[status].label}`}
           onClick={(e) => e.stopPropagation()}
-          className="absolute left-0 top-full mt-1 z-40 w-36 rounded-xl p-1 animate-popover-in"
-          style={{
-            backgroundColor: 'var(--bg-elevated)',
-            border: '1px solid var(--border-default)',
-            boxShadow: 'var(--shadow-md)',
-          }}
+          className={cn(
+            'inline-flex items-center justify-center rounded-md p-1 transition-colors cursor-pointer',
+            'hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]',
+            'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]',
+            'disabled:opacity-50 disabled:cursor-not-allowed',
+          )}
         >
-          {options.map((s) => {
-            const active = s === status;
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  if (s !== status) onSelect(s);
-                }}
-                className="w-full flex items-center justify-between rounded-lg px-2 py-1.5 text-[12px] text-left transition-colors cursor-pointer"
-                style={{
-                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  backgroundColor: active ? 'var(--bg-hover)' : 'transparent',
-                  fontWeight: active ? 500 : 400,
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = active
-                    ? 'var(--bg-hover)'
-                    : 'transparent';
-                }}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <StatusIcon status={s} size={12} pulse={false} />
-                  <span>{STATUS_META[s].label}</span>
-                </span>
-                {active && <Check size={12} style={{ color: 'var(--text-primary)' }} />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+          <StatusIcon status={status} size={size} />
+        </button>
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent
+        align="start"
+        className="w-36"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {options.map((s) => {
+          const active = s === status;
+          return (
+            <DropdownMenuItem
+              key={s}
+              onSelect={() => {
+                if (s !== status) onSelect(s);
+              }}
+              className={cn(active && 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium')}
+            >
+              <span className="inline-flex items-center gap-2">
+                <StatusIcon status={s} size={12} pulse={false} />
+                <span>{STATUS_META[s].label}</span>
+              </span>
+              {active && <Check size={12} className="text-[var(--text-primary)]" />}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

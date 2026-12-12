@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { HANDLE_REGEX, slugifySpaceName } from '@cuedo/shared';
 import { ArrowRight, Moon, Sun, Zap } from 'lucide-react';
-import { api, ApiClientError } from '../../lib/api.ts';
-import type { ThemeMode } from '../../lib/theme.ts';
+import { api, ApiClientError } from '@/lib/api.ts';
+import type { ThemeMode } from '@/lib/theme.ts';
+import { Button } from '../ui/button.tsx';
+import { Input } from '../ui/input.tsx';
+import { Separator } from '../ui/separator.tsx';
 
 interface SetupPageProps {
   theme: ThemeMode;
@@ -10,7 +13,7 @@ interface SetupPageProps {
   onCompleted: (initialSpaceSlug: string) => void;
 }
 
-/** 首次初始化极简 1 步引导页：设置管理员账号与首个 Space */
+/** 首次初始化极简 1 步引导页：设置管理员账号与首个 Space（Linear Light-First L0 外框 + L2 浮起卡片） */
 export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps) {
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
@@ -68,129 +71,104 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
   };
 
   return (
-    <div
-      className="min-h-screen flex flex-col items-center justify-center px-4 py-12 relative"
-      style={{ backgroundColor: 'var(--bg-sidebar)' }}
-    >
+    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12 relative bg-[var(--surface-shell)]">
       {/* 右上角主题切换 */}
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="icon"
         onClick={onToggleTheme}
         title={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
         aria-label={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
-        className="fixed top-5 right-5 cuedo-icon-btn w-8 h-8"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          border: '1px solid var(--border-default)',
-          boxShadow: 'var(--shadow-xs)',
-        }}
+        className="fixed top-5 right-5"
       >
         {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
-      </button>
+      </Button>
 
       <div className="w-full max-w-[420px] animate-fade-up">
         {/* 品牌头 */}
         <div className="flex flex-col items-center text-center mb-7">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center mb-4"
-            style={{
-              backgroundColor: 'var(--accent-bg)',
-              color: 'var(--cue-dot)',
-              boxShadow: 'var(--shadow-sm)',
-            }}
-          >
+          <div className="size-10 rounded-xl flex items-center justify-center mb-4 bg-[var(--accent-bg)] text-[var(--cue-dot)] shadow-[var(--shadow-sm)]">
             <Zap size={18} className="fill-current" />
           </div>
-          <h1
-            className="text-[19px] font-medium tracking-[-0.02em]"
-            style={{ color: 'var(--text-primary)' }}
-          >
+          <h1 className="text-[19px] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
             欢迎使用 CueDo
           </h1>
-          <p className="text-[12.5px] mt-1.5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-[12.5px] mt-1.5 leading-relaxed text-[var(--text-muted)]">
             1 步完成实例初始化：创建管理员账号与首个空间
           </p>
         </div>
 
-        {/* 表单卡片 */}
+        {/* L2 纯白浮起表单卡片 */}
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl p-6 space-y-4"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            border: '1px solid var(--border-default)',
-            boxShadow: 'var(--shadow-sm)',
-          }}
+          className="rounded-2xl p-6 space-y-4 bg-[var(--surface-card)] shadow-[var(--shadow-card)]"
         >
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
                 你的姓名
               </label>
-              <input
-                type="text"
+              <Input
+                inputSize="lg"
                 required
                 autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="例如 Zed"
-                className="cuedo-input w-full px-3 py-2 text-[13px]"
               />
             </div>
             <div>
-              <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
                 登录账号（handle）
               </label>
-              <input
-                type="text"
+              <Input
+                inputSize="lg"
                 required
                 value={handle}
                 onChange={(e) => setHandle(e.target.value.toLowerCase())}
                 placeholder="例如 zed"
-                className="cuedo-input w-full px-3 py-2 text-[13px] font-seq"
+                className="font-seq"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+            <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
               设置密码
             </label>
-            <input
+            <Input
+              inputSize="lg"
               type="password"
               required
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="至少 8 位字符"
-              className="cuedo-input w-full px-3 py-2 text-[13px]"
             />
           </div>
 
-          <div
-            className="pt-3.5 mt-1 space-y-3"
-            style={{ borderTop: '1px solid var(--border-subtle)' }}
-          >
+          <Separator />
+
+          <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
                   首个 Space 名称
                 </label>
-                <input
-                  type="text"
+                <Input
+                  inputSize="lg"
                   required
                   value={spaceName}
                   onChange={(e) => handleSpaceNameChange(e.target.value)}
                   placeholder="收件箱"
-                  className="cuedo-input w-full px-3 py-2 text-[13px]"
                 />
               </div>
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
                   空间 Slug
                 </label>
-                <input
-                  type="text"
+                <Input
+                  inputSize="lg"
                   required
                   value={spaceSlug}
                   onChange={(e) => {
@@ -198,36 +176,25 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
                     setSpaceSlug(e.target.value.toLowerCase());
                   }}
                   placeholder="inbox"
-                  className="cuedo-input w-full px-3 py-2 text-[13px] font-seq"
+                  className="font-seq"
                 />
               </div>
             </div>
-            <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-[11.5px] leading-relaxed text-[var(--text-muted)]">
               Space 彼此平等：仅 1 人时天然私密，邀请人类或外部 Agent 后即成共享空间。
             </p>
           </div>
 
           {error && (
-            <div
-              className="rounded-lg px-3 py-2 text-[12px]"
-              style={{
-                backgroundColor: 'var(--danger-bg)',
-                border: '1px solid var(--danger-border)',
-                color: 'var(--danger-color)',
-              }}
-            >
+            <div className="rounded-lg px-3 py-2 text-[12px] bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-color)]">
               {error}
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="cuedo-btn-primary w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-[13px]"
-          >
+          <Button type="submit" size="lg" disabled={submitting} className="w-full">
             <span>{submitting ? '正在初始化…' : '创建并进入 CueDo'}</span>
             <ArrowRight size={14} />
-          </button>
+          </Button>
         </form>
       </div>
     </div>

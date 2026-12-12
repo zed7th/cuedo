@@ -1,5 +1,6 @@
 import type { ItemPriority } from '@cuedo/shared';
-import { PRIORITY_META } from '../../lib/format.ts';
+import { PRIORITY_META } from '@/lib/format.ts';
+import { cn } from '@/lib/utils.ts';
 
 interface PriorityBadgeProps {
   priority: ItemPriority;
@@ -33,7 +34,7 @@ export function PriorityBadge({
         className="inline-flex items-center justify-center shrink-0"
       >
         <span
-          className="w-[6px] h-[6px] rounded-full"
+          className="size-[6px] rounded-full"
           style={{ backgroundColor: dotColor }}
         />
       </span>
@@ -42,9 +43,10 @@ export function PriorityBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md font-medium leading-none select-none shrink-0 ${
-        compact ? 'px-1.5 py-[3px] text-[10.5px]' : 'px-2 py-0.5 text-[11.5px]'
-      }`}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-md font-medium leading-none select-none shrink-0',
+        compact ? 'px-1.5 py-[3px] text-[10.5px]' : 'px-2 py-0.5 text-[11.5px]',
+      )}
       style={{
         color: meta.color,
         backgroundColor: meta.bg,
@@ -52,7 +54,7 @@ export function PriorityBadge({
       }}
     >
       <span
-        className="w-[5px] h-[5px] rounded-full shrink-0"
+        className="size-[5px] rounded-full shrink-0"
         style={{ backgroundColor: dotColor }}
       />
       <span>{meta.label}</span>

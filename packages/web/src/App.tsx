@@ -29,7 +29,9 @@ import {
   type SpaceViewMode,
 } from './components/space/SpaceHeader.tsx';
 import { TodoListView } from './components/space/TodoListView.tsx';
+import { Button } from './components/ui/button.tsx';
 import { ToastStack, type ToastMessage } from './components/ui/Toast.tsx';
+import { TooltipProvider } from './components/ui/tooltip.tsx';
 import { api, ApiClientError } from './lib/api.ts';
 import { useAppRouter } from './lib/router.ts';
 import { connectSseStream, type SseConnectionState } from './lib/sse.ts';
@@ -457,311 +459,296 @@ export function App() {
     return spaceItems.find((i) => i.seq === drawerTarget.seq) ?? null;
   }, [drawerTarget, currentSpaceSlug, spaceItems]);
 
-  // ================= 特殊入口路由（邀请页优先于登录态判断） =================
-  if (route.page === 'invite') {
-    return (
-      <>
-        <InvitePage
-          token={route.token}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          onJoined={async (spaceSlug) => {
-            try {
+  const renderContent = () => {
+    // ================= 特殊入口路由（邀请页优先于登录态判断） =================
+    if (route.page === 'invite') {
+      return (
+        <>
+          <InvitePage
+            token={route.token}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onJoined={async (spaceSlug) => {
+              try {
+                await refreshMe();
+                void refreshActors();
+                setBootState('ready');
+                navigate(`/spaces/${encodeURIComponent(spaceSlug)}`, { replace: true });
+                notify('success', '欢迎加入空间！');
+              } catch {
+                await bootstrap();
+              }
+            }}
+            onGoHome={() => {
+              navigate('/cue', { replace: true });
+              void bootstrap();
+            }}
+          />
+          <ToastStack toasts={toasts} onDismiss={dismissToast} />
+        </>
+      );
+    }
+
+    // 加载态
+    if (bootState === 'loading') {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[var(--surface-shell)]">
+          <div className="size-10 rounded-xl flex items-center justify-center bg-[var(--accent-bg)] text-[var(--cue-dot)] shadow-[var(--shadow-sm)]">
+            <Zap size={18} className="fill-current" />
+          </div>
+          <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <Loader2 size={13} className="animate-spin" />
+            <span>正在连接 CueDo…</span>
+          </div>
+        </div>
+      );
+    }
+
+    // 服务不可用错误态
+    if (bootState === 'error') {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center bg-[var(--surface-shell)]">
+          <p className="text-sm font-medium text-[var(--text-primary)]">
+            无法连接到 CueDo 服务端
+          </p>
+          <p className="text-xs max-w-sm text-[var(--text-muted)]">{bootError}</p>
+          <Button onClick={() => void bootstrap()}>
+            <RefreshCw size={13} />
+            <span>重新连接</span>
+          </Button>
+        </div>
+      );
+    }
+
+    // 首次初始化引导页
+    if (bootState === 'needs_setup') {
+      return (
+        <>
+          <SetupPage
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onCompleted={async (initialSpaceSlug) => {
               await refreshMe();
               void refreshActors();
               setBootState('ready');
-              navigate(`/spaces/${encodeURIComponent(spaceSlug)}`, { replace: true });
-              notify('success', '欢迎加入空间！');
-            } catch {
-              await bootstrap();
-            }
-          }}
-          onGoHome={() => {
-            navigate('/cue', { replace: true });
-            void bootstrap();
-          }}
-        />
-        <ToastStack toasts={toasts} onDismiss={dismissToast} />
-      </>
-    );
-  }
-
-  // 加载态
-  if (bootState === 'loading') {
-    return (
-      <div
-        className="min-h-screen flex flex-col items-center justify-center gap-3"
-        style={{ backgroundColor: 'var(--bg-canvas)' }}
-      >
-        <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center"
-          style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--cue-dot)' }}
-        >
-          <Zap size={18} className="fill-current" />
-        </div>
-        <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-          <Loader2 size={13} className="animate-spin" />
-          <span>正在连接 CueDo…</span>
-        </div>
-      </div>
-    );
-  }
-
-  // 服务不可用错误态
-  if (bootState === 'error') {
-    return (
-      <div
-        className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center"
-        style={{ backgroundColor: 'var(--bg-canvas)' }}
-      >
-        <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-          无法连接到 CueDo 服务端
-        </p>
-        <p className="text-xs max-w-sm" style={{ color: 'var(--text-muted)' }}>
-          {bootError}
-        </p>
-        <button
-          type="button"
-          onClick={() => void bootstrap()}
-          className="cuedo-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px]"
-        >
-          <RefreshCw size={13} />
-          <span>重新连接</span>
-        </button>
-      </div>
-    );
-  }
-
-  // 首次初始化引导页
-  if (bootState === 'needs_setup') {
-    return (
-      <>
-        <SetupPage
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          onCompleted={async (initialSpaceSlug) => {
-            await refreshMe();
-            void refreshActors();
-            setBootState('ready');
-            navigate(`/spaces/${encodeURIComponent(initialSpaceSlug)}`, { replace: true });
-            notify('success', 'CueDo 实例初始化完成！');
-          }}
-        />
-        <ToastStack toasts={toasts} onDismiss={dismissToast} />
-      </>
-    );
-  }
-
-  // 未登录态
-  if (bootState === 'unauthenticated' || !currentActor) {
-    return (
-      <>
-        <LoginPage
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          onSuccess={async () => {
-            await refreshMe();
-            void refreshActors();
-            setBootState('ready');
-            if (route.page === 'login' || route.page === 'setup') {
-              navigate('/cue', { replace: true });
-            }
-          }}
-        />
-        <ToastStack toasts={toasts} onDismiss={dismissToast} />
-      </>
-    );
-  }
-
-  // ================= 三段式主界面 =================
-  const activeSidebarPage: 'cue' | 'space' = route.page === 'space' ? 'space' : 'cue';
-
-  return (
-    <div
-      className="flex h-screen w-screen overflow-hidden"
-      style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
-    >
-      {/* 1. 左侧类 IM 频道栏 */}
-      <Sidebar
-        actor={currentActor}
-        spaces={spaces}
-        cueSummary={cueSummary}
-        activePage={activeSidebarPage}
-        activeSpaceSlug={activeSpace?.slug ?? currentSpaceSlug ?? undefined}
-        theme={theme}
-        sseState={sseState}
-        mobileOpen={mobileSidebarOpen}
-        onCloseMobile={() => setMobileSidebarOpen(false)}
-        onSelectCue={() => navigate('/cue')}
-        onSelectSpace={(slug) => navigate(`/spaces/${encodeURIComponent(slug)}`)}
-        onCreateSpace={() => setCreateSpaceOpen(true)}
-        onOpenGlobalSettings={() => setGlobalSettingsOpen(true)}
-        onToggleTheme={toggleTheme}
-        onLogout={() => void handleLogout()}
-      />
-
-      {/* 2. 中间主工作区 */}
-      <main className="flex-1 flex flex-col min-w-0 h-full relative overflow-hidden">
-        {route.page === 'space' && activeSpace ? (
-          <>
-            <SpaceHeader
-              space={activeSpace}
-              members={spaceMembers}
-              availableTags={availableTags}
-              viewMode={viewMode}
-              filters={filters}
-              totalCount={spaceTotal}
-              onChangeViewMode={handleChangeViewMode}
-              onChangeFilters={setFilters}
-              onOpenSpaceSettings={() => setSpaceSettingsOpen(true)}
-              onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
-            />
-
-            <div className="flex-1 overflow-y-auto px-4 md:px-6 pt-5">
-              {spaceLoading && spaceItems.length === 0 ? (
-                <div
-                  className="py-24 flex items-center justify-center gap-2 text-[12.5px]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <Loader2 size={14} className="animate-spin" />
-                  <span>正在加载空间任务…</span>
-                </div>
-              ) : viewMode === 'list' ? (
-                <TodoListView
-                  items={spaceItems}
-                  loading={spaceLoading}
-                  isFiltered={isSpaceFiltered}
-                  members={spaceMembers}
-                  selectedSeq={
-                    drawerTarget && drawerTarget.spaceKey === activeSpace.slug
-                      ? drawerTarget.seq
-                      : null
-                  }
-                  actorMap={actorMap}
-                  onSelectItem={(item) =>
-                    setDrawerTarget({ spaceKey: activeSpace.slug, seq: item.seq })
-                  }
-                  onChangeStatus={handleOptimisticStatusChange}
-                  onResetFilters={() => setFilters(EMPTY_FILTERS)}
-                  onSelectExample={handlePrefillCommand}
-                />
-              ) : (
-                <KanbanBoardView
-                  items={spaceItems}
-                  isFiltered={isSpaceFiltered}
-                  members={spaceMembers}
-                  selectedSeq={
-                    drawerTarget && drawerTarget.spaceKey === activeSpace.slug
-                      ? drawerTarget.seq
-                      : null
-                  }
-                  actorMap={actorMap}
-                  onSelectItem={(item) =>
-                    setDrawerTarget({ spaceKey: activeSpace.slug, seq: item.seq })
-                  }
-                  onMoveStatus={handleOptimisticStatusChange}
-                  onResetFilters={() => setFilters(EMPTY_FILTERS)}
-                  onSelectExample={handlePrefillCommand}
-                  onQuickCreateInColumn={handleQuickCreateInColumn}
-                />
-              )}
-            </div>
-
-            {/* 底部悬浮无状态万能输入框（固定于 Space 主视图底部，抽屉展开时自动让出右侧空间） */}
-            <CommandBar
-              spaceSlug={activeSpace.slug}
-              members={spaceMembers}
-              items={spaceItems}
-              focusedItem={focusedItem}
-              drawerOpen={Boolean(drawerTarget)}
-              prefill={commandPrefill}
-              onCommandExecuted={handleCommandExecuted}
-              onOpenItem={(seq) => setDrawerTarget({ spaceKey: activeSpace.slug, seq })}
-              onNotify={notify}
-            />
-          </>
-        ) : (
-          <GlobalCueView
-            cueItems={globalCueItems}
-            doingItems={globalDoingItems}
-            loading={globalCueLoading}
-            actorMap={actorMap}
-            onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
-            onRefresh={() => {
-              void loadGlobalCue();
-              void refreshMe().catch(() => {});
+              navigate(`/spaces/${encodeURIComponent(initialSpaceSlug)}`, { replace: true });
+              notify('success', 'CueDo 实例初始化完成！');
             }}
-            onOpenItem={(spaceKey, seq) => setDrawerTarget({ spaceKey, seq })}
-            onNavigateSpace={(slug) => navigate(`/spaces/${encodeURIComponent(slug)}`)}
-            onApproveDone={(item) => handleGlobalQuickStatus(item, 'done')}
-            onReturnTodo={(item) => handleGlobalQuickStatus(item, 'todo')}
+          />
+          <ToastStack toasts={toasts} onDismiss={dismissToast} />
+        </>
+      );
+    }
+
+    // 未登录态
+    if (bootState === 'unauthenticated' || !currentActor) {
+      return (
+        <>
+          <LoginPage
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onSuccess={async () => {
+              await refreshMe();
+              void refreshActors();
+              setBootState('ready');
+              if (route.page === 'login' || route.page === 'setup') {
+                navigate('/cue', { replace: true });
+              }
+            }}
+          />
+          <ToastStack toasts={toasts} onDismiss={dismissToast} />
+        </>
+      );
+    }
+
+    // ================= 三段式主界面（L0 冷雾灰外框 + L1 嵌入微象牙冷白工作区） =================
+    const activeSidebarPage: 'cue' | 'space' = route.page === 'space' ? 'space' : 'cue';
+
+    return (
+      <div className="flex h-screen w-screen overflow-hidden bg-[var(--surface-shell)] text-[var(--text-primary)]">
+        {/* 1. 左侧极简导航栏（融入 L0 外框材质） */}
+        <Sidebar
+          actor={currentActor}
+          spaces={spaces}
+          cueSummary={cueSummary}
+          activePage={activeSidebarPage}
+          activeSpaceSlug={activeSpace?.slug ?? currentSpaceSlug ?? undefined}
+          theme={theme}
+          sseState={sseState}
+          mobileOpen={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+          onSelectCue={() => navigate('/cue')}
+          onSelectSpace={(slug) => navigate(`/spaces/${encodeURIComponent(slug)}`)}
+          onCreateSpace={() => setCreateSpaceOpen(true)}
+          onOpenGlobalSettings={() => setGlobalSettingsOpen(true)}
+          onToggleTheme={toggleTheme}
+          onLogout={() => void handleLogout()}
+        />
+
+        {/* 2. 中间主工作区（L1 护眼微象牙冷白 #FCFCFD 嵌入面板，桌面端呈现 Linear 经典圆角外框留白） */}
+        <main
+          className="flex-1 flex flex-col min-w-0 h-full md:h-[calc(100%-16px)] md:my-2 md:mr-2 md:rounded-[12px] md:border md:border-[var(--border-default)] md:shadow-[var(--shadow-workspace)] relative overflow-hidden bg-[var(--surface-workspace)]"
+        >
+          {route.page === 'space' && activeSpace ? (
+            <>
+              <SpaceHeader
+                space={activeSpace}
+                members={spaceMembers}
+                availableTags={availableTags}
+                viewMode={viewMode}
+                filters={filters}
+                totalCount={spaceTotal}
+                onChangeViewMode={handleChangeViewMode}
+                onChangeFilters={setFilters}
+                onOpenSpaceSettings={() => setSpaceSettingsOpen(true)}
+                onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+              />
+
+              <div className="flex-1 overflow-y-auto px-4 md:px-6 pt-5">
+                {spaceLoading && spaceItems.length === 0 ? (
+                  <div className="py-24 flex items-center justify-center gap-2 text-[12.5px] text-[var(--text-muted)]">
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>正在加载空间任务…</span>
+                  </div>
+                ) : viewMode === 'list' ? (
+                  <TodoListView
+                    items={spaceItems}
+                    loading={spaceLoading}
+                    isFiltered={isSpaceFiltered}
+                    members={spaceMembers}
+                    selectedSeq={
+                      drawerTarget && drawerTarget.spaceKey === activeSpace.slug
+                        ? drawerTarget.seq
+                        : null
+                    }
+                    actorMap={actorMap}
+                    onSelectItem={(item) =>
+                      setDrawerTarget({ spaceKey: activeSpace.slug, seq: item.seq })
+                    }
+                    onChangeStatus={handleOptimisticStatusChange}
+                    onResetFilters={() => setFilters(EMPTY_FILTERS)}
+                    onSelectExample={handlePrefillCommand}
+                  />
+                ) : (
+                  <KanbanBoardView
+                    items={spaceItems}
+                    isFiltered={isSpaceFiltered}
+                    members={spaceMembers}
+                    selectedSeq={
+                      drawerTarget && drawerTarget.spaceKey === activeSpace.slug
+                        ? drawerTarget.seq
+                        : null
+                    }
+                    actorMap={actorMap}
+                    onSelectItem={(item) =>
+                      setDrawerTarget({ spaceKey: activeSpace.slug, seq: item.seq })
+                    }
+                    onMoveStatus={handleOptimisticStatusChange}
+                    onResetFilters={() => setFilters(EMPTY_FILTERS)}
+                    onSelectExample={handlePrefillCommand}
+                    onQuickCreateInColumn={handleQuickCreateInColumn}
+                  />
+                )}
+              </div>
+
+              {/* 底部透明无缝悬浮万能输入框（严格居中于 L1 主工作区内部，抽屉展开时自动让出右侧空间） */}
+              <CommandBar
+                spaceSlug={activeSpace.slug}
+                members={spaceMembers}
+                items={spaceItems}
+                focusedItem={focusedItem}
+                drawerOpen={Boolean(drawerTarget)}
+                prefill={commandPrefill}
+                onCommandExecuted={handleCommandExecuted}
+                onOpenItem={(seq) => setDrawerTarget({ spaceKey: activeSpace.slug, seq })}
+                onNotify={notify}
+              />
+            </>
+          ) : (
+            <GlobalCueView
+              cueItems={globalCueItems}
+              doingItems={globalDoingItems}
+              loading={globalCueLoading}
+              actorMap={actorMap}
+              onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+              onRefresh={() => {
+                void loadGlobalCue();
+                void refreshMe().catch(() => {});
+              }}
+              onOpenItem={(spaceKey, seq) => setDrawerTarget({ spaceKey, seq })}
+              onNavigateSpace={(slug) => navigate(`/spaces/${encodeURIComponent(slug)}`)}
+              onApproveDone={(item) => handleGlobalQuickStatus(item, 'done')}
+              onReturnTodo={(item) => handleGlobalQuickStatus(item, 'todo')}
+            />
+          )}
+        </main>
+
+        {/* 3. 右侧滑出活快照抽屉（Living Snapshot Drawer） */}
+        {drawerTarget && (
+          <ItemSnapshotDrawer
+            spaceKey={drawerTarget.spaceKey}
+            seq={drawerTarget.seq}
+            members={drawerMembers}
+            actorMap={actorMap}
+            refreshToken={drawerRefreshToken}
+            onClose={handleCloseDrawer}
+            onSelectSeq={handleSelectDrawerSeq}
+            onItemChanged={handleDrawerItemChanged}
+            onNotify={notify}
           />
         )}
-      </main>
 
-      {/* 3. 右侧滑出活快照抽屉（Living Snapshot Drawer） */}
-      {drawerTarget && (
-        <ItemSnapshotDrawer
-          spaceKey={drawerTarget.spaceKey}
-          seq={drawerTarget.seq}
-          members={drawerMembers}
-          actorMap={actorMap}
-          refreshToken={drawerRefreshToken}
-          onClose={handleCloseDrawer}
-          onSelectSeq={handleSelectDrawerSeq}
-          onItemChanged={handleDrawerItemChanged}
-          onNotify={notify}
+        {/* 弹窗：新建 Space */}
+        <CreateSpaceModal
+          open={createSpaceOpen}
+          onClose={handleCloseCreateSpace}
+          onCreated={async (space) => {
+            await refreshMe();
+            navigate(`/spaces/${encodeURIComponent(space.slug)}`);
+            notify('success', `已创建空间「${space.name}」`);
+          }}
         />
-      )}
 
-      {/* 弹窗：新建 Space */}
-      <CreateSpaceModal
-        open={createSpaceOpen}
-        onClose={handleCloseCreateSpace}
-        onCreated={async (space) => {
-          await refreshMe();
-          navigate(`/spaces/${encodeURIComponent(space.slug)}`);
-          notify('success', `已创建空间「${space.name}」`);
-        }}
-      />
+        {/* 弹窗：空间设置 */}
+        {activeSpace && (
+          <SpaceSettingsModal
+            open={spaceSettingsOpen}
+            space={activeSpace}
+            members={spaceMembers}
+            currentActor={currentActor}
+            actorMap={actorMap}
+            onClose={handleCloseSpaceSettings}
+            onUpdated={async (newSlug) => {
+              await refreshMe();
+              const targetSlug = newSlug ?? activeSpace.slug;
+              if (newSlug) {
+                navigate(`/spaces/${encodeURIComponent(newSlug)}`, { replace: true });
+              }
+              void loadCurrentSpaceData(targetSlug, filters, true);
+            }}
+            onDeleted={async () => {
+              await refreshMe();
+              navigate('/cue', { replace: true });
+            }}
+            onNotify={notify}
+          />
+        )}
 
-      {/* 弹窗：空间设置 */}
-      {activeSpace && (
-        <SpaceSettingsModal
-          open={spaceSettingsOpen}
-          space={activeSpace}
-          members={spaceMembers}
+        {/* 弹窗：全局设置（Agent / Token / LLM / 存储） */}
+        <GlobalSettingsModal
+          open={globalSettingsOpen}
           currentActor={currentActor}
-          actorMap={actorMap}
-          onClose={handleCloseSpaceSettings}
-          onUpdated={async (newSlug) => {
-            await refreshMe();
-            const targetSlug = newSlug ?? activeSpace.slug;
-            if (newSlug) {
-              navigate(`/spaces/${encodeURIComponent(newSlug)}`, { replace: true });
-            }
-            void loadCurrentSpaceData(targetSlug, filters, true);
-          }}
-          onDeleted={async () => {
-            await refreshMe();
-            navigate('/cue', { replace: true });
-          }}
+          spaces={spaces}
+          onClose={handleCloseGlobalSettings}
+          onActorsChanged={handleActorsChanged}
           onNotify={notify}
         />
-      )}
 
-      {/* 弹窗：全局设置（Agent / Token / LLM / 存储） */}
-      <GlobalSettingsModal
-        open={globalSettingsOpen}
-        currentActor={currentActor}
-        spaces={spaces}
-        onClose={handleCloseGlobalSettings}
-        onActorsChanged={handleActorsChanged}
-        onNotify={notify}
-      />
+        {/* 右上角轻量 Toast 堆叠 */}
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  };
 
-      {/* 右上角轻量 Toast 堆叠 */}
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
-    </div>
-  );
+  return <TooltipProvider delayDuration={320}>{renderContent()}</TooltipProvider>;
 }

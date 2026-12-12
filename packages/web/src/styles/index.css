@@ -1,138 +1,223 @@
 @import "tailwindcss";
 
+/* 同步支持 .dark 类名与 data-theme="dark" 属性，完整兼容 shadcn/ui */
+@custom-variant dark (&:is(.dark *, [data-theme="dark"] *));
+
 /*
- * CueDo 双主题极简设计系统（Linear × Things 3 × Raycast × Craft）
- * - 亮色模式：Crisp Porcelain / Linear Light（清透纯白画布 + 微灰侧栏 + 头发丝细边）
- * - 深色模式：Linear Obsidian / Vercel Black（纯邃暗底 + 柔和层次 + 锐利文字）
- * - Cue 信号：高级克制的琥珀微光点与 2px 侧边引导线，拒绝大块浊黄底色
+ * CueDo Linear Light-First 设计系统（shadcn/ui + Tailwind CSS v4）
+ * - 浅色模式（最高优先级）：三层柔和材质（L0 #F4F5F7 外框侧栏 → L1 #FCFCFD 嵌入主画布 → L2 #FFFFFF 卡片浮层）
+ * - 温润冷石墨字阶（#1B1E24 / #5D6472 / #8D95A5），拒绝刺眼死白与死黑
+ * - Linear Indigo 柔光聚焦环（#5E6AD2）与克制温润的暖琥珀 Cue 信号（#9A5207 / #D97706 / #FFFBF2）
+ * - 深色模式（Linear Obsidian）：#0B0C0F 外框 → #101216 主画布 → #16181E 卡片，同样维持高克制对比度
  */
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
 
-  /* 表面层次 */
-  --bg-canvas: #ffffff;
-  --bg-sidebar: #fafafa;
-  --bg-surface: #ffffff;
-  --bg-elevated: #ffffff;
-  --bg-subtle: #f5f5f7;
-  --bg-hover: rgba(17, 17, 19, 0.038);
-  --bg-active: rgba(17, 17, 19, 0.062);
-  --bg-input: #ffffff;
-  --bg-glass: rgba(255, 255, 255, 0.88);
-  --bg-overlay: rgba(17, 17, 19, 0.28);
-  --bg-code: #f7f7f9;
+  /* === shadcn/ui 核心语义 Token === */
+  --radius: 0.5rem;
+  --background: #fcfcfd;
+  --foreground: #1b1e24;
+  --card: #ffffff;
+  --card-foreground: #1b1e24;
+  --popover: #ffffff;
+  --popover-foreground: #1b1e24;
+  --primary: #1f2329;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f5f7;
+  --secondary-foreground: #1b1e24;
+  --muted: #f2f4f7;
+  --muted-foreground: #5d6472;
+  --accent: rgba(15, 23, 42, 0.042);
+  --accent-foreground: #1b1e24;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: rgba(15, 23, 42, 0.08);
+  --input: rgba(15, 23, 42, 0.11);
+  --ring: #5e6ad2;
 
-  /* 头发丝级极细边框 */
-  --border-subtle: rgba(0, 0, 0, 0.06);
-  --border-default: rgba(0, 0, 0, 0.085);
-  --border-strong: rgba(0, 0, 0, 0.16);
-  --ring-focus: rgba(17, 17, 19, 0.09);
+  /* === CueDo 三层浅色表面材质 === */
+  --surface-shell: #f4f5f7; /* L0: App 外框与侧边栏 */
+  --surface-workspace: #fcfcfd; /* L1: 主工作区护眼微象牙冷白画布 */
+  --surface-card: #ffffff; /* L2: 卡片、弹窗、下拉与悬浮指令栏 */
+  --surface-elevated: #ffffff;
+  --surface-subtle: #f3f4f6;
+  --surface-hover: rgba(15, 23, 42, 0.04);
+  --surface-active: rgba(15, 23, 42, 0.068);
+  --surface-input: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.92);
+  --surface-overlay: rgba(15, 23, 42, 0.24);
+  --surface-code: #f6f7f9;
 
-  /* 锐利克制文本层级 */
-  --text-primary: #111113;
-  --text-secondary: #64676e;
-  --text-muted: #9ba0a8;
+  /* 语义变量兼容映射（保持全站引用统一） */
+  --bg-canvas: var(--surface-workspace);
+  --bg-sidebar: var(--surface-shell);
+  --bg-surface: var(--surface-card);
+  --bg-elevated: var(--surface-elevated);
+  --bg-subtle: var(--surface-subtle);
+  --bg-hover: var(--surface-hover);
+  --bg-active: var(--surface-active);
+  --bg-input: var(--surface-input);
+  --bg-glass: var(--surface-glass);
+  --bg-overlay: var(--surface-overlay);
+  --bg-code: var(--surface-code);
+
+  /* === 头发丝级边框与 Linear Indigo 柔光环 === */
+  --border-subtle: rgba(15, 23, 42, 0.065);
+  --border-default: rgba(15, 23, 42, 0.085);
+  --border-strong: rgba(15, 23, 42, 0.15);
+  --ring-border: rgba(94, 106, 210, 0.52);
+  --ring-focus: rgba(94, 106, 210, 0.22);
+
+  /* === 温润冷石墨字色阶 === */
+  --text-primary: #1b1e24;
+  --text-secondary: #5d6472;
+  --text-muted: #8d95a5;
   --text-inverse: #ffffff;
 
-  /* 品牌克制主按钮 */
-  --accent-bg: #111113;
-  --accent-bg-hover: #27272a;
+  /* === 主操作深石墨点缀 === */
+  --accent-bg: #1f2329;
+  --accent-bg-hover: #2e343e;
   --accent-fg: #ffffff;
+  --indigo-accent: #5e6ad2;
+  --indigo-bg: rgba(94, 106, 210, 0.08);
+  --indigo-border: rgba(94, 106, 210, 0.22);
 
-  /* 状态语义色（极度克制的高级低饱和底） */
-  --cue-color: #b45309;
+  /* === Cue 暖琥珀克制信号 === */
+  --cue-color: #9a5207;
   --cue-dot: #d97706;
-  --cue-bg: rgba(217, 119, 6, 0.055);
-  --cue-bg-strong: rgba(217, 119, 6, 0.11);
-  --cue-border: rgba(217, 119, 6, 0.22);
+  --cue-bg: #fffbf2;
+  --cue-bg-strong: rgba(217, 119, 6, 0.12);
+  --cue-border: rgba(217, 119, 6, 0.2);
 
-  --doing-color: #2563eb;
-  --doing-bg: rgba(37, 99, 235, 0.065);
-  --doing-border: rgba(37, 99, 235, 0.18);
+  /* === 其余状态与语义色 === */
+  --doing-color: #4f5bd5;
+  --doing-bg: rgba(94, 106, 210, 0.075);
+  --doing-border: rgba(94, 106, 210, 0.2);
 
-  --done-color: #16a34a;
-  --done-bg: rgba(22, 163, 74, 0.07);
-  --done-border: rgba(22, 163, 74, 0.2);
+  --done-color: #15803d;
+  --done-bg: rgba(21, 128, 61, 0.068);
+  --done-border: rgba(21, 128, 61, 0.19);
 
-  --todo-color: #8b909a;
-  --todo-bg: rgba(100, 103, 110, 0.07);
-  --todo-border: rgba(100, 103, 110, 0.16);
+  --todo-color: #8d95a5;
+  --todo-bg: rgba(93, 100, 114, 0.065);
+  --todo-border: rgba(93, 100, 114, 0.16);
 
-  --canceled-color: #9ba0a8;
-  --canceled-bg: rgba(155, 160, 168, 0.08);
+  --canceled-color: #8d95a5;
+  --canceled-bg: rgba(141, 149, 165, 0.09);
 
-  --urgent-color: #dc2626;
+  --urgent-color: #c81e1e;
   --urgent-bg: rgba(220, 38, 38, 0.065);
-  --urgent-border: rgba(220, 38, 38, 0.2);
+  --urgent-border: rgba(220, 38, 38, 0.18);
 
-  --danger-color: #dc2626;
+  --danger-color: #c81e1e;
   --danger-bg: rgba(220, 38, 38, 0.065);
-  --danger-border: rgba(220, 38, 38, 0.2);
+  --danger-border: rgba(220, 38, 38, 0.19);
 
-  /* 细腻通透阴影 */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.03);
-  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.025);
-  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04);
-  --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.075), 0 2px 6px rgba(0, 0, 0, 0.035);
-  --shadow-drawer: -14px 0 40px rgba(0, 0, 0, 0.06);
+  /* === 精致微层叠阴影（轻如蝉翼却层次分明） === */
+  --shadow-card: 0 0 0 1px rgba(15, 23, 42, 0.065), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover: 0 0 0 1px rgba(15, 23, 42, 0.11), 0 3px 8px rgba(15, 23, 42, 0.055);
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.035);
+  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.085), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --shadow-float: 0 10px 28px rgba(15, 23, 42, 0.075), 0 2px 6px rgba(15, 23, 42, 0.035);
+  --shadow-drawer: -12px 0 36px rgba(15, 23, 42, 0.065);
+  --shadow-workspace: 0 1px 2px rgba(15, 23, 42, 0.028);
 }
 
+.dark,
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* 表面层次（Linear Obsidian / Vercel Black） */
-  --bg-canvas: #101114;
-  --bg-sidebar: #0b0c0e;
-  --bg-surface: #15171c;
-  --bg-elevated: #1a1c23;
-  --bg-subtle: #16181e;
-  --bg-hover: rgba(255, 255, 255, 0.045);
-  --bg-active: rgba(255, 255, 255, 0.08);
-  --bg-input: #14161b;
-  --bg-glass: rgba(21, 23, 28, 0.86);
-  --bg-overlay: rgba(0, 0, 0, 0.64);
-  --bg-code: #0d0e12;
+  /* === shadcn/ui 深色语义 Token（Linear Obsidian） === */
+  --background: #101216;
+  --foreground: #eceef2;
+  --card: #16181e;
+  --card-foreground: #eceef2;
+  --popover: #1a1d24;
+  --popover-foreground: #eceef2;
+  --primary: #eceef2;
+  --primary-foreground: #0b0c0f;
+  --secondary: #181b22;
+  --secondary-foreground: #eceef2;
+  --muted: #181b22;
+  --muted-foreground: #9097a6;
+  --accent: rgba(255, 255, 255, 0.055);
+  --accent-foreground: #eceef2;
+  --destructive: #f87171;
+  --destructive-foreground: #0b0c0f;
+  --border: rgba(255, 255, 255, 0.075);
+  --input: rgba(255, 255, 255, 0.11);
+  --ring: #7c86e8;
 
-  /* 头发丝级暗色细边 */
-  --border-subtle: rgba(255, 255, 255, 0.07);
-  --border-default: rgba(255, 255, 255, 0.095);
-  --border-strong: rgba(255, 255, 255, 0.17);
-  --ring-focus: rgba(255, 255, 255, 0.1);
+  /* === CueDo 三层深色材质（Linear Obsidian） === */
+  --surface-shell: #0b0c0f;
+  --surface-workspace: #101216;
+  --surface-card: #16181e;
+  --surface-elevated: #1b1e26;
+  --surface-subtle: #181b22;
+  --surface-hover: rgba(255, 255, 255, 0.05);
+  --surface-active: rgba(255, 255, 255, 0.085);
+  --surface-input: #14171d;
+  --surface-glass: rgba(22, 24, 30, 0.88);
+  --surface-overlay: rgba(0, 0, 0, 0.62);
+  --surface-code: #0d0f13;
 
-  /* 暗色文本层级 */
-  --text-primary: #f4f4f6;
-  --text-secondary: #8a8f98;
-  --text-muted: #5c616b;
-  --text-inverse: #0b0c0e;
+  --bg-canvas: var(--surface-workspace);
+  --bg-sidebar: var(--surface-shell);
+  --bg-surface: var(--surface-card);
+  --bg-elevated: var(--surface-elevated);
+  --bg-subtle: var(--surface-subtle);
+  --bg-hover: var(--surface-hover);
+  --bg-active: var(--surface-active);
+  --bg-input: var(--surface-input);
+  --bg-glass: var(--surface-glass);
+  --bg-overlay: var(--surface-overlay);
+  --bg-code: var(--surface-code);
 
-  /* 品牌克制主按钮 */
-  --accent-bg: #f4f4f6;
+  /* === 暗色极细边框与柔光环 === */
+  --border-subtle: rgba(255, 255, 255, 0.065);
+  --border-default: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --ring-border: rgba(124, 134, 232, 0.6);
+  --ring-focus: rgba(124, 134, 232, 0.25);
+
+  /* === 暗色柔白文本层级 === */
+  --text-primary: #eceef2;
+  --text-secondary: #9299a8;
+  --text-muted: #606775;
+  --text-inverse: #0b0c0f;
+
+  /* === 暗色主按钮与强调 === */
+  --accent-bg: #eceef2;
   --accent-bg-hover: #ffffff;
-  --accent-fg: #0b0c0e;
+  --accent-fg: #0b0c0f;
+  --indigo-accent: #7c86e8;
+  --indigo-bg: rgba(124, 134, 232, 0.12);
+  --indigo-border: rgba(124, 134, 232, 0.28);
 
-  /* 状态语义色 */
+  /* === 状态语义色 === */
   --cue-color: #fbbf24;
   --cue-dot: #f59e0b;
-  --cue-bg: rgba(245, 158, 11, 0.08);
-  --cue-bg-strong: rgba(245, 158, 11, 0.15);
+  --cue-bg: rgba(245, 158, 11, 0.085);
+  --cue-bg-strong: rgba(245, 158, 11, 0.16);
   --cue-border: rgba(245, 158, 11, 0.26);
 
-  --doing-color: #60a5fa;
-  --doing-bg: rgba(96, 165, 250, 0.1);
-  --doing-border: rgba(96, 165, 250, 0.24);
+  --doing-color: #818cf8;
+  --doing-bg: rgba(129, 140, 248, 0.11);
+  --doing-border: rgba(129, 140, 248, 0.25);
 
   --done-color: #34d399;
   --done-bg: rgba(52, 211, 153, 0.1);
   --done-border: rgba(52, 211, 153, 0.24);
 
-  --todo-color: #7c828f;
-  --todo-bg: rgba(138, 143, 152, 0.1);
-  --todo-border: rgba(138, 143, 152, 0.2);
+  --todo-color: #7c8392;
+  --todo-bg: rgba(146, 153, 168, 0.1);
+  --todo-border: rgba(146, 153, 168, 0.2);
 
-  --canceled-color: #5c616b;
-  --canceled-bg: rgba(92, 97, 107, 0.14);
+  --canceled-color: #606775;
+  --canceled-bg: rgba(96, 103, 117, 0.14);
 
   --urgent-color: #f87171;
   --urgent-bg: rgba(248, 113, 113, 0.11);
@@ -142,102 +227,127 @@
   --danger-bg: rgba(248, 113, 113, 0.11);
   --danger-border: rgba(248, 113, 113, 0.25);
 
-  /* 暗色克制阴影 */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
-  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.38);
+  /* === 暗色阴影 === */
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.36);
+  --shadow-card-hover: 0 0 0 1px rgba(255, 255, 255, 0.13), 0 4px 12px rgba(0, 0, 0, 0.44);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.34);
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.56);
-  --shadow-float: 0 12px 36px rgba(0, 0, 0, 0.54), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  --shadow-drawer: -16px 0 48px rgba(0, 0, 0, 0.52);
+  --shadow-float: 0 12px 36px rgba(0, 0, 0, 0.54), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --shadow-drawer: -16px 0 48px rgba(0, 0, 0, 0.54);
+  --shadow-workspace: 0 0 0 1px rgba(255, 255, 255, 0.05);
 }
 
-* {
-  box-sizing: border-box;
+/* Tailwind CSS v4 @theme inline：将语义变量映射为标准 Tailwind 工具类 */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-shell: var(--surface-shell);
+  --color-workspace: var(--surface-workspace);
+  --color-cue: var(--cue-color);
+  --color-cue-dot: var(--cue-dot);
+  --color-cue-bg: var(--cue-bg);
+  --color-doing: var(--doing-color);
+  --color-done: var(--done-color);
+  --color-urgent: var(--urgent-color);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
-  font-family:
-    "Inter",
-    -apple-system,
-    BlinkMacSystemFont,
-    "SF Pro Text",
-    "PingFang SC",
-    "Noto Sans SC",
-    "Hiragino Sans GB",
-    "Microsoft YaHei",
-    system-ui,
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  text-rendering: optimizeLegibility;
-}
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--border);
+  }
 
-::selection {
-  background-color: rgba(37, 99, 235, 0.16);
-}
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--surface-shell);
+    color: var(--foreground);
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "SF Pro Text",
+      "PingFang SC",
+      "Noto Sans SC",
+      "Hiragino Sans GB",
+      "Microsoft YaHei",
+      system-ui,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+  }
 
-/* 等宽短号与版本号专用 */
-.font-seq {
-  font-family:
-    "JetBrains Mono",
-    "SFMono-Regular",
-    ui-monospace,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace;
-  font-variant-numeric: tabular-nums;
-}
+  ::selection {
+    background-color: rgba(94, 106, 210, 0.18);
+  }
 
-/* 精致自定义极细滚动条 */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
+  /* 精致自定义极细滚动条 */
+  ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 999px;
-}
+  ::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+  }
 
-*:hover::-webkit-scrollbar-thumb {
-  background: var(--border-default);
-}
+  *:hover::-webkit-scrollbar-thumb {
+    background: var(--border-default);
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--border-strong);
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--border-strong);
+  }
 }
 
 /* Cue 状态琥珀微光呼吸点（极度柔和克制） */
 @keyframes cuePulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.35);
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.34);
   }
   50% {
     box-shadow: 0 0 0 3.5px rgba(217, 119, 6, 0);
   }
 }
 
-.cue-dot-pulse {
-  animation: cuePulse 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-/* 抽屉与浮卡入场动效 */
 @keyframes slideInRight {
   from {
-    transform: translateX(16px);
+    transform: translateX(14px);
     opacity: 0;
   }
   to {
@@ -268,277 +378,327 @@ body,
   }
 }
 
-.animate-drawer-in {
-  animation: slideInRight 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.animate-fade-up {
-  animation: fadeUp 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.animate-popover-in {
-  animation: scaleFadeIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
 @layer components {
-/* 极简输入框与柔和焦点环 */
-.cuedo-input {
-  background-color: var(--bg-input);
-  border: 1px solid var(--border-default);
-  color: var(--text-primary);
-  border-radius: 8px;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    background-color 0.15s ease;
-}
+  /* 等宽短号与版本号专用（严格 tabular-nums） */
+  .font-seq {
+    font-family:
+      "JetBrains Mono",
+      "SFMono-Regular",
+      ui-monospace,
+      Menlo,
+      Monaco,
+      Consolas,
+      monospace;
+    font-variant-numeric: tabular-nums;
+  }
 
-.cuedo-input::placeholder {
-  color: var(--text-muted);
-}
+  .cue-dot-pulse {
+    animation: cuePulse 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
 
-.cuedo-input:hover:not(:disabled) {
-  border-color: var(--border-strong);
-}
+  .animate-drawer-in {
+    animation: slideInRight 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  }
 
-.cuedo-input:focus {
-  outline: none;
-  border-color: var(--text-secondary);
-  box-shadow: 0 0 0 3px var(--ring-focus);
-}
+  .animate-fade-up {
+    animation: fadeUp 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  }
 
-.cuedo-input:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
+  .animate-popover-in {
+    animation: scaleFadeIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  }
 
-/* 精致键盘键帽 */
-.cuedo-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 5px;
-  height: 20px;
-  min-width: 20px;
-  font-family:
-    "JetBrains Mono",
-    "SFMono-Regular",
-    ui-monospace,
-    Menlo,
-    monospace;
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--text-muted);
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--border-default);
-  border-radius: 5px;
-  box-shadow: 0 1px 0 var(--border-subtle);
-  user-select: none;
-}
+  /* 兼容层输入框样式（Linear Indigo 柔光聚焦环） */
+  .cuedo-input {
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-default);
+    color: var(--text-primary);
+    border-radius: 7px;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      background-color 0.15s ease;
+  }
 
-/* 精致图标按钮通用交互 */
-.cuedo-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 7px;
-  color: var(--text-secondary);
-  background-color: transparent;
-  transition:
-    background-color 0.14s ease,
-    color 0.14s ease;
-  cursor: pointer;
-}
+  .cuedo-input::placeholder {
+    color: var(--text-muted);
+  }
 
-.cuedo-icon-btn:hover:not(:disabled) {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-}
+  .cuedo-input:hover:not(:disabled) {
+    border-color: var(--border-strong);
+  }
 
-.cuedo-icon-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
+  .cuedo-input:focus {
+    outline: none;
+    border-color: var(--ring-border);
+    box-shadow: 0 0 0 3px var(--ring-focus);
+  }
 
-/* 主按钮与次按钮统一微交互 */
-.cuedo-btn-primary {
-  background-color: var(--accent-bg);
-  color: var(--accent-fg);
-  border-radius: 8px;
-  font-weight: 500;
-  transition:
-    background-color 0.14s ease,
-    opacity 0.14s ease,
-    transform 0.1s ease;
-  cursor: pointer;
-}
+  .cuedo-input:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
 
-.cuedo-btn-primary:hover:not(:disabled) {
-  background-color: var(--accent-bg-hover);
-}
+  /* 精致键盘键帽 */
+  .cuedo-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5px;
+    height: 20px;
+    min-width: 20px;
+    font-family:
+      "JetBrains Mono",
+      "SFMono-Regular",
+      ui-monospace,
+      Menlo,
+      monospace;
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--text-muted);
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-default);
+    border-radius: 5px;
+    box-shadow: 0 1px 0 var(--border-subtle);
+    user-select: none;
+  }
 
-.cuedo-btn-primary:active:not(:disabled) {
-  transform: scale(0.99);
-}
+  /* 精致图标按钮通用交互 */
+  .cuedo-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    color: var(--text-secondary);
+    background-color: transparent;
+    transition:
+      background-color 0.14s ease,
+      color 0.14s ease,
+      box-shadow 0.14s ease;
+    cursor: pointer;
+  }
 
-.cuedo-btn-primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
+  .cuedo-icon-btn:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
 
-.cuedo-btn-secondary {
-  background-color: var(--bg-surface);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  font-weight: 500;
-  transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    color 0.14s ease;
-  cursor: pointer;
-}
+  .cuedo-icon-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2.5px var(--ring-focus);
+  }
 
-.cuedo-btn-secondary:hover:not(:disabled) {
-  background-color: var(--bg-hover);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
+  .cuedo-icon-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
 
-.cuedo-btn-secondary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
+  /* 主按钮与次按钮统一微交互 */
+  .cuedo-btn-primary {
+    background-color: var(--accent-bg);
+    color: var(--accent-fg);
+    border-radius: 7px;
+    font-weight: 500;
+    transition:
+      background-color 0.14s ease,
+      opacity 0.14s ease,
+      transform 0.1s ease,
+      box-shadow 0.14s ease;
+    cursor: pointer;
+  }
 
-/* Markdown 雅致紧凑排版 */
-.cuedo-markdown {
-  font-size: 0.84375rem;
-  line-height: 1.7;
-  color: var(--text-primary);
-  word-break: break-word;
-}
+  .cuedo-btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-bg-hover);
+  }
 
-.cuedo-markdown > *:first-child {
-  margin-top: 0;
-}
+  .cuedo-btn-primary:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--ring-focus);
+  }
 
-.cuedo-markdown > *:last-child {
-  margin-bottom: 0;
-}
+  .cuedo-btn-primary:active:not(:disabled) {
+    transform: scale(0.99);
+  }
 
-.cuedo-markdown p {
-  margin: 0.5rem 0;
-}
+  .cuedo-btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 
-.cuedo-markdown h1,
-.cuedo-markdown h2,
-.cuedo-markdown h3 {
-  font-weight: 500;
-  letter-spacing: -0.015em;
-  margin: 0.95rem 0 0.4rem;
-  line-height: 1.35;
-}
+  .cuedo-btn-secondary {
+    background-color: var(--bg-surface);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: 7px;
+    font-weight: 500;
+    box-shadow: var(--shadow-xs);
+    transition:
+      background-color 0.14s ease,
+      border-color 0.14s ease,
+      color 0.14s ease,
+      box-shadow 0.14s ease;
+    cursor: pointer;
+  }
 
-.cuedo-markdown h1 {
-  font-size: 1.02rem;
-}
+  .cuedo-btn-secondary:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
 
-.cuedo-markdown h2 {
-  font-size: 0.94rem;
-}
+  .cuedo-btn-secondary:focus-visible {
+    outline: none;
+    border-color: var(--ring-border);
+    box-shadow: 0 0 0 3px var(--ring-focus);
+  }
 
-.cuedo-markdown h3 {
-  font-size: 0.875rem;
-}
+  .cuedo-btn-secondary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 
-.cuedo-markdown ul,
-.cuedo-markdown ol {
-  margin: 0.45rem 0;
-  padding-left: 1.35rem;
-}
+  /* Linear 卡片微层叠表面 */
+  .linear-card {
+    background-color: var(--surface-card);
+    box-shadow: var(--shadow-card);
+    transition:
+      box-shadow 0.15s ease,
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+  }
 
-.cuedo-markdown ul {
-  list-style-type: disc;
-}
+  .linear-card:hover {
+    box-shadow: var(--shadow-card-hover);
+  }
 
-.cuedo-markdown ul ul {
-  list-style-type: circle;
-  margin: 0.2rem 0;
-}
+  /* Markdown 雅致紧凑排版 */
+  .cuedo-markdown {
+    font-size: 0.84375rem;
+    line-height: 1.72;
+    color: var(--text-primary);
+    word-break: break-word;
+  }
 
-.cuedo-markdown ol {
-  list-style-type: decimal;
-}
+  .cuedo-markdown > *:first-child {
+    margin-top: 0;
+  }
 
-.cuedo-markdown ol ol {
-  list-style-type: lower-alpha;
-  margin: 0.2rem 0;
-}
+  .cuedo-markdown > *:last-child {
+    margin-bottom: 0;
+  }
 
-.cuedo-markdown li {
-  margin: 0.24rem 0;
-}
+  .cuedo-markdown p {
+    margin: 0.5rem 0;
+  }
 
-.cuedo-markdown li::marker {
-  color: var(--text-muted);
-}
+  .cuedo-markdown h1,
+  .cuedo-markdown h2,
+  .cuedo-markdown h3 {
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    margin: 0.95rem 0 0.4rem;
+    line-height: 1.35;
+  }
 
-/* 保留任务复选框项无圆点（避免被非分层 ul 规则覆盖 Tailwind list-none） */
-.cuedo-markdown li.list-none {
-  list-style-type: none;
-}
+  .cuedo-markdown h1 {
+    font-size: 1.02rem;
+  }
 
-.cuedo-markdown blockquote {
-  margin: 0.6rem 0;
-  padding: 0.4rem 0.9rem;
-  border-left: 2px solid var(--border-strong);
-  background-color: var(--bg-subtle);
-  border-radius: 0 6px 6px 0;
-  color: var(--text-secondary);
-}
+  .cuedo-markdown h2 {
+    font-size: 0.94rem;
+  }
 
-.cuedo-markdown code {
-  font-family:
-    "JetBrains Mono",
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
-  font-size: 0.81em;
-  color: var(--text-primary);
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
-  padding: 0.08rem 0.35rem;
-  border-radius: 5px;
-}
+  .cuedo-markdown h3 {
+    font-size: 0.875rem;
+  }
 
-.cuedo-markdown pre {
-  margin: 0.6rem 0;
-  padding: 0.75rem 0.95rem;
-  background-color: var(--bg-code);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  overflow-x: auto;
-  line-height: 1.6;
-}
+  .cuedo-markdown ul,
+  .cuedo-markdown ol {
+    margin: 0.45rem 0;
+    padding-left: 1.35rem;
+  }
 
-.cuedo-markdown pre code {
-  background: transparent;
-  border: none;
-  padding: 0;
-  font-size: 0.79rem;
-  color: var(--text-primary);
-}
+  .cuedo-markdown ul {
+    list-style-type: disc;
+  }
 
-.cuedo-markdown a {
-  color: var(--doing-color);
-  text-decoration: underline;
-  text-decoration-color: rgba(37, 99, 235, 0.35);
-  text-underline-offset: 2.5px;
-}
+  .cuedo-markdown ul ul {
+    list-style-type: circle;
+    margin: 0.2rem 0;
+  }
 
-.cuedo-markdown a:hover {
-  text-decoration-color: currentColor;
-}
+  .cuedo-markdown ol {
+    list-style-type: decimal;
+  }
+
+  .cuedo-markdown ol ol {
+    list-style-type: lower-alpha;
+    margin: 0.2rem 0;
+  }
+
+  .cuedo-markdown li {
+    margin: 0.24rem 0;
+  }
+
+  .cuedo-markdown li::marker {
+    color: var(--text-muted);
+  }
+
+  .cuedo-markdown li.list-none {
+    list-style-type: none;
+  }
+
+  .cuedo-markdown blockquote {
+    margin: 0.6rem 0;
+    padding: 0.45rem 0.9rem;
+    border-left: 2px solid var(--border-strong);
+    background-color: var(--bg-subtle);
+    border-radius: 0 6px 6px 0;
+    color: var(--text-secondary);
+  }
+
+  .cuedo-markdown code {
+    font-family:
+      "JetBrains Mono",
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      monospace;
+    font-size: 0.81em;
+    color: var(--text-primary);
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    padding: 0.08rem 0.35rem;
+    border-radius: 5px;
+  }
+
+  .cuedo-markdown pre {
+    margin: 0.6rem 0;
+    padding: 0.75rem 0.95rem;
+    background-color: var(--bg-code);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    overflow-x: auto;
+    line-height: 1.6;
+  }
+
+  .cuedo-markdown pre code {
+    background: transparent;
+    border: none;
+    padding: 0;
+    font-size: 0.79rem;
+    color: var(--text-primary);
+  }
+
+  .cuedo-markdown a {
+    color: var(--doing-color);
+    text-decoration: underline;
+    text-decoration-color: rgba(94, 106, 210, 0.35);
+    text-underline-offset: 2.5px;
+  }
+
+  .cuedo-markdown a:hover {
+    text-decoration-color: currentColor;
+  }
 }

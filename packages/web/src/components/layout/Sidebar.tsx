@@ -10,9 +10,14 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { getActorInitials } from '../../lib/format.ts';
-import type { SseConnectionState } from '../../lib/sse.ts';
-import type { ThemeMode } from '../../lib/theme.ts';
+import { getActorInitials } from '@/lib/format.ts';
+import type { SseConnectionState } from '@/lib/sse.ts';
+import type { ThemeMode } from '@/lib/theme.ts';
+import { cn } from '@/lib/utils.ts';
+import { Button } from '../ui/button.tsx';
+import { Separator } from '../ui/separator.tsx';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../ui/sheet.tsx';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip.tsx';
 
 interface SidebarProps {
   actor: ActorSummary;
@@ -32,7 +37,7 @@ interface SidebarProps {
   onLogout: () => void;
 }
 
-/** 左侧极简导航栏（对标 Linear / Arc / Notion，桌面端固定 228px） */
+/** 左侧极简导航栏（融入 Linear L0 冷雾灰外框，桌面端固定 228px，移动端使用 shadcn Sheet 抽屉） */
 export function Sidebar({
   actor,
   spaces,
@@ -52,13 +57,12 @@ export function Sidebar({
 }: SidebarProps) {
   const isCueActive = activePage === 'cue';
 
-  const sidebarInner = (
+  const renderSidebarBody = (isMobileDrawer: boolean) => (
     <aside
-      className="flex flex-col h-full w-[228px] select-none shrink-0"
-      style={{
-        backgroundColor: 'var(--bg-sidebar)',
-        borderRight: '1px solid var(--border-subtle)',
-      }}
+      className={cn(
+        'flex flex-col h-full w-[228px] select-none shrink-0 bg-[var(--surface-shell)]',
+        isMobileDrawer && 'w-full',
+      )}
     >
       {/* 顶部极简品牌头（52px） */}
       <div className="flex items-center justify-between px-3.5 h-[52px] shrink-0">
@@ -66,35 +70,29 @@ export function Sidebar({
           type="button"
           onClick={() => {
             onSelectCue();
-            onCloseMobile();
+            if (isMobileDrawer) onCloseMobile();
           }}
-          className="flex items-center gap-2 cursor-pointer group rounded-md px-1 py-1 -ml-1 transition-colors"
+          className="flex items-center gap-2 cursor-pointer group rounded-md px-1 py-1 -ml-1 transition-colors focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]"
         >
-          <span
-            className="w-[22px] h-[22px] rounded-[6px] flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-[1.04]"
-            style={{
-              backgroundColor: 'var(--accent-bg)',
-              color: 'var(--cue-dot)',
-            }}
-          >
+          <span className="size-[22px] rounded-[6px] flex items-center justify-center shrink-0 bg-[var(--accent-bg)] text-[var(--cue-dot)] shadow-[var(--shadow-xs)] transition-transform duration-150 group-hover:scale-[1.04]">
             <Zap size={12} className="fill-current" />
           </span>
-          <span
-            className="text-[14px] font-medium tracking-[-0.02em]"
-            style={{ color: 'var(--text-primary)' }}
-          >
+          <span className="text-[14px] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
             CueDo
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={onCloseMobile}
-          className="md:hidden cuedo-icon-btn w-7 h-7"
-          aria-label="关闭侧栏"
-        >
-          <X size={15} />
-        </button>
+        {/* 仅移动端抽屉内部渲染关闭按钮，彻底杜绝桌面端 DOM 泄露 */}
+        {isMobileDrawer && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onCloseMobile}
+            aria-label="关闭侧栏"
+          >
+            <X size={15} />
+          </Button>
+        )}
       </div>
 
       {/* 全局唯一收口：Cue 我的 */}
@@ -103,28 +101,15 @@ export function Sidebar({
           type="button"
           onClick={() => {
             onSelectCue();
-            onCloseMobile();
+            if (isMobileDrawer) onCloseMobile();
           }}
-          className="w-full h-8 flex items-center justify-between gap-2 rounded-[7px] px-2.5 text-[13px] transition-all cursor-pointer"
-          style={{
-            backgroundColor: isCueActive ? 'var(--bg-surface)' : 'transparent',
-            color: isCueActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-            fontWeight: isCueActive ? 500 : 400,
-            border: isCueActive ? '1px solid var(--border-subtle)' : '1px solid transparent',
-            boxShadow: isCueActive ? 'var(--shadow-xs)' : 'none',
-          }}
-          onMouseEnter={(e) => {
-            if (!isCueActive) {
-              e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-              e.currentTarget.style.color = 'var(--text-primary)';
-            }
-          }}
-          onMouseLeave={(e) => {
-            if (!isCueActive) {
-              e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.color = 'var(--text-secondary)';
-            }
-          }}
+          className={cn(
+            'w-full h-8 flex items-center justify-between gap-2 rounded-[7px] px-2.5 text-[13px] transition-all cursor-pointer',
+            'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]',
+            isCueActive
+              ? 'bg-[var(--surface-card)] text-[var(--text-primary)] font-medium shadow-[var(--shadow-card)]'
+              : 'bg-transparent text-[var(--text-secondary)] font-normal hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
+          )}
         >
           <span className="flex items-center gap-2 min-w-0">
             <Zap
@@ -148,19 +133,14 @@ export function Sidebar({
             {cueSummary.cue_count > 0 ? (
               <span
                 title={`${cueSummary.cue_count} 项待你接球`}
-                className="font-seq text-[10.5px] font-medium px-1.5 py-[2px] rounded-full leading-none min-w-[18px] text-center"
-                style={{
-                  backgroundColor: 'var(--cue-bg-strong)',
-                  color: 'var(--cue-color)',
-                }}
+                className="font-seq text-[10.5px] font-medium px-1.5 py-[2px] rounded-full leading-none min-w-[18px] text-center bg-[var(--cue-bg-strong)] text-[var(--cue-color)]"
               >
                 {cueSummary.cue_count}
               </span>
             ) : cueSummary.doing_count > 0 ? (
               <span
                 title={`${cueSummary.doing_count} 项推进中`}
-                className="font-seq text-[11px]"
-                style={{ color: 'var(--text-muted)' }}
+                className="font-seq text-[11px] text-[var(--text-muted)]"
               >
                 {cueSummary.doing_count}
               </span>
@@ -171,21 +151,23 @@ export function Sidebar({
 
       {/* SPACES 分组头 */}
       <div className="flex items-center justify-between px-4 pt-1 pb-1.5 shrink-0">
-        <span
-          className="text-[11px] font-medium uppercase tracking-[0.06em]"
-          style={{ color: 'var(--text-muted)' }}
-        >
+        <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
           Spaces
         </span>
-        <button
-          type="button"
-          onClick={onCreateSpace}
-          title="新建 Space"
-          className="cuedo-icon-btn w-5 h-5"
-          aria-label="新建 Space"
-        >
-          <Plus size={13} />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              onClick={onCreateSpace}
+              className="size-5"
+              aria-label="新建 Space"
+            >
+              <Plus size={13} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">新建 Space</TooltipContent>
+        </Tooltip>
       </div>
 
       {/* Space 列表 */}
@@ -200,43 +182,34 @@ export function Sidebar({
               type="button"
               onClick={() => {
                 onSelectSpace(space.slug);
-                onCloseMobile();
+                if (isMobileDrawer) onCloseMobile();
               }}
-              className="w-full h-8 flex items-center justify-between gap-2 rounded-[7px] px-2.5 text-[13px] transition-all cursor-pointer group"
-              style={{
-                backgroundColor: isActive ? 'var(--bg-surface)' : 'transparent',
-                color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                fontWeight: isActive ? 500 : 400,
-                border: isActive ? '1px solid var(--border-subtle)' : '1px solid transparent',
-                boxShadow: isActive ? 'var(--shadow-xs)' : 'none',
-              }}
-              onMouseEnter={(e) => {
-                if (!isActive) {
-                  e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-                  e.currentTarget.style.color = 'var(--text-primary)';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (!isActive) {
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                  e.currentTarget.style.color = 'var(--text-secondary)';
-                }
-              }}
+              className={cn(
+                'w-full h-8 flex items-center justify-between gap-2 rounded-[7px] px-2.5 text-[13px] transition-all cursor-pointer group',
+                'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]',
+                isActive
+                  ? 'bg-[var(--surface-card)] text-[var(--text-primary)] font-medium shadow-[var(--shadow-card)]'
+                  : 'bg-transparent text-[var(--text-secondary)] font-normal hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
+              )}
             >
               <span className="flex items-center gap-2 min-w-0">
                 {isPrivate ? (
                   <Lock
                     size={12.5}
                     strokeWidth={1.8}
-                    className="shrink-0"
-                    style={{ color: isActive ? 'var(--text-secondary)' : 'var(--text-muted)' }}
+                    className={cn(
+                      'shrink-0',
+                      isActive ? 'text-[var(--text-secondary)]' : 'text-[var(--text-muted)]',
+                    )}
                   />
                 ) : (
                   <Hash
                     size={13}
                     strokeWidth={1.8}
-                    className="shrink-0"
-                    style={{ color: isActive ? 'var(--text-secondary)' : 'var(--text-muted)' }}
+                    className={cn(
+                      'shrink-0',
+                      isActive ? 'text-[var(--text-secondary)]' : 'text-[var(--text-muted)]',
+                    )}
                   />
                 )}
                 <span className="truncate">{space.name}</span>
@@ -246,23 +219,13 @@ export function Sidebar({
                 {space.cue_count > 0 ? (
                   <span
                     title={`${space.cue_count} 条待处理 Cue`}
-                    className="inline-flex items-center gap-1 font-seq text-[10.5px] font-medium px-1.5 py-[2px] rounded-full leading-none"
-                    style={{
-                      backgroundColor: 'var(--cue-bg-strong)',
-                      color: 'var(--cue-color)',
-                    }}
+                    className="inline-flex items-center gap-1 font-seq text-[10.5px] font-medium px-1.5 py-[2px] rounded-full leading-none bg-[var(--cue-bg-strong)] text-[var(--cue-color)]"
                   >
-                    <span
-                      className="w-1.5 h-1.5 rounded-full"
-                      style={{ backgroundColor: 'var(--cue-dot)' }}
-                    />
+                    <span className="size-1.5 rounded-full bg-[var(--cue-dot)]" />
                     {space.cue_count}
                   </span>
                 ) : space.active_count > 0 ? (
-                  <span
-                    className="font-seq text-[11px]"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
+                  <span className="font-seq text-[11px] text-[var(--text-muted)]">
                     {space.active_count}
                   </span>
                 ) : null}
@@ -274,16 +237,7 @@ export function Sidebar({
         <button
           type="button"
           onClick={onCreateSpace}
-          className="w-full h-8 flex items-center gap-2 rounded-[7px] px-2.5 text-[12.5px] transition-colors cursor-pointer mt-1"
-          style={{ color: 'var(--text-muted)' }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-            e.currentTarget.style.color = 'var(--text-secondary)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-            e.currentTarget.style.color = 'var(--text-muted)';
-          }}
+          className="w-full h-8 flex items-center gap-2 rounded-[7px] px-2.5 text-[12.5px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] transition-colors cursor-pointer mt-1"
         >
           <Plus size={12.5} className="shrink-0" />
           <span>新建 Space</span>
@@ -292,85 +246,77 @@ export function Sidebar({
 
       {/* 仅在实时同步断线重连时低调提示，正常连接时 0 视觉噪音 */}
       {sseState === 'reconnecting' && (
-        <div
-          className="mx-3 mb-2 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px]"
-          style={{
-            backgroundColor: 'var(--cue-bg)',
-            color: 'var(--cue-color)',
-          }}
-        >
-          <span
-            className="w-1.5 h-1.5 rounded-full cue-dot-pulse shrink-0"
-            style={{ backgroundColor: 'var(--cue-dot)' }}
-          />
+        <div className="mx-3 mb-2 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] bg-[var(--cue-bg)] text-[var(--cue-color)] border border-[var(--cue-border)]">
+          <span className="size-1.5 rounded-full cue-dot-pulse shrink-0 bg-[var(--cue-dot)]" />
           <span className="truncate">实时同步重连中…</span>
         </div>
       )}
 
+      <Separator className="mx-3 w-auto" />
+
       {/* 底部个人区：紧凑优雅的一行 */}
-      <div
-        className="px-3 py-2.5 shrink-0"
-        style={{ borderTop: '1px solid var(--border-subtle)' }}
-      >
+      <div className="px-3 py-2.5 shrink-0">
         <div className="flex items-center justify-between gap-1.5">
           <div
             title={`${actor.name} (@${actor.handle})`}
             className="flex items-center gap-2 min-w-0 flex-1"
           >
-            <span
-              className="w-6 h-6 rounded-full flex items-center justify-center text-[10.5px] font-medium shrink-0"
-              style={{
-                backgroundColor: 'var(--bg-active)',
-                color: 'var(--text-primary)',
-              }}
-            >
+            <span className="size-6 rounded-full flex items-center justify-center text-[10.5px] font-medium shrink-0 bg-[var(--surface-card)] text-[var(--text-primary)] border border-[var(--border-default)] shadow-[var(--shadow-xs)]">
               {getActorInitials(actor.name)}
             </span>
-            <span
-              className="text-[12.5px] font-medium truncate"
-              style={{ color: 'var(--text-primary)' }}
-            >
+            <span className="text-[12.5px] font-medium truncate text-[var(--text-primary)]">
               {actor.name}
             </span>
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              title={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
-              aria-label={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
-              className="cuedo-icon-btn w-7 h-7"
-            >
-              {theme === 'light' ? <Moon size={13.5} /> : <Sun size={13.5} />}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onOpenGlobalSettings();
-                onCloseMobile();
-              }}
-              title="全局设置（Agent / Token / LLM / 存储）"
-              aria-label="全局设置"
-              className="cuedo-icon-btn w-7 h-7"
-            >
-              <Settings size={13.5} />
-            </button>
-            <button
-              type="button"
-              onClick={onLogout}
-              title="退出登录"
-              aria-label="退出登录"
-              className="cuedo-icon-btn w-7 h-7"
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = 'var(--danger-color)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = '';
-              }}
-            >
-              <LogOut size={13.5} />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={onToggleTheme}
+                  aria-label={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
+                >
+                  {theme === 'light' ? <Moon size={13.5} /> : <Sun size={13.5} />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                {theme === 'light' ? '切换深色模式' : '切换浅色模式'}
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => {
+                    onOpenGlobalSettings();
+                    if (isMobileDrawer) onCloseMobile();
+                  }}
+                  aria-label="全局设置"
+                >
+                  <Settings size={13.5} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top">全局设置（Agent / Token / LLM）</TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={onLogout}
+                  aria-label="退出登录"
+                  className="hover:text-[var(--danger-color)]"
+                >
+                  <LogOut size={13.5} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top">退出登录</TooltipContent>
+            </Tooltip>
           </div>
         </div>
       </div>
@@ -379,21 +325,22 @@ export function Sidebar({
 
   return (
     <>
-      {/* 桌面端常驻侧栏 */}
-      <div className="hidden md:flex h-full shrink-0">{sidebarInner}</div>
+      {/* 桌面端常驻侧栏（绝不渲染移动端关闭按钮） */}
+      <div className="hidden md:flex h-full shrink-0">{renderSidebarBody(false)}</div>
 
-      {/* 移动端抽屉遮罩 */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-40 md:hidden flex"
-          style={{ backgroundColor: 'var(--bg-overlay)', backdropFilter: 'blur(3px)' }}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) onCloseMobile();
-          }}
-        >
-          <div className="h-full shadow-2xl">{sidebarInner}</div>
-        </div>
-      )}
+      {/* 移动端抽屉（仅 mobileOpen 时由 shadcn Sheet 挂载） */}
+      <Sheet
+        open={mobileOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) onCloseMobile();
+        }}
+      >
+        <SheetContent side="left" className="p-0 md:hidden bg-[var(--surface-shell)]">
+          <SheetTitle className="sr-only">导航栏</SheetTitle>
+          <SheetDescription className="sr-only">切换 Space 与全局设置</SheetDescription>
+          {renderSidebarBody(true)}
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

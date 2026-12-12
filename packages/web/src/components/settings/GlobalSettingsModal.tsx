@@ -29,11 +29,17 @@ import {
   User,
   XCircle,
 } from 'lucide-react';
-import { api, ApiClientError } from '../../lib/api.ts';
-import { copyToClipboard, formatRelativeTime } from '../../lib/format.ts';
+import { api, ApiClientError } from '@/lib/api.ts';
+import { copyToClipboard, formatRelativeTime } from '@/lib/format.ts';
+import { cn } from '@/lib/utils.ts';
+import { Badge } from '../ui/badge.tsx';
+import { Button } from '../ui/button.tsx';
 import { CustomCheckbox } from '../ui/CustomCheckbox.tsx';
 import { CustomSelect, type SelectOption } from '../ui/CustomSelect.tsx';
+import { Input } from '../ui/input.tsx';
 import { Modal } from '../ui/Modal.tsx';
+import { Separator } from '../ui/separator.tsx';
+import { Tabs, TabsList, TabsTrigger } from '../ui/tabs.tsx';
 
 interface GlobalSettingsModalProps {
   open: boolean;
@@ -186,13 +192,13 @@ export function GlobalSettingsModal({
         value: currentActor.id,
         label: `${currentActor.name}（本人 CLI）`,
         sublabel: `@${currentActor.handle}`,
-        icon: <User size={12} style={{ color: 'var(--text-muted)' }} />,
+        icon: <User size={12} className="text-[var(--text-muted)]" />,
       },
       ...agents.map((ag) => ({
         value: ag.id,
         label: `${currentActor.name} · ${ag.name}`,
         sublabel: `@${ag.handle}`,
-        icon: <Bot size={12} style={{ color: 'var(--doing-color)' }} />,
+        icon: <Bot size={12} className="text-[var(--doing-color)]" />,
       })),
     ],
     [currentActor, agents],
@@ -409,37 +415,28 @@ export function GlobalSettingsModal({
       subtitle="管理外部 Agent 凭证（空间白名单硬隔离）、无状态决策路由模型与自托管存储"
       maxWidthClass="max-w-3xl"
     >
-      {/* 顶栏清爽 Tab */}
-      <div
-        className="flex items-center gap-1 px-5 pt-1.5 shrink-0"
-        style={{ borderBottom: '1px solid var(--border-subtle)' }}
+      {/* 顶栏清爽 shadcn Underline Tabs */}
+      <Tabs
+        value={tab}
+        onValueChange={(v) => {
+          if (v === 'agents' || v === 'llm' || v === 'storage') setTab(v);
+        }}
       >
-        {(
-          [
-            { id: 'agents', label: 'Agent & Token 接入', icon: Bot },
-            { id: 'llm', label: '决策路由模型 (LLM)', icon: Cpu },
-            { id: 'storage', label: '实例与附件存储', icon: HardDrive },
-          ] as const
-        ).map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-[12.5px] font-medium border-b-[1.5px] transition-colors cursor-pointer -mb-px"
-              style={{
-                borderColor: active ? 'var(--text-primary)' : 'transparent',
-                color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-              }}
-            >
-              <Icon size={13} strokeWidth={1.85} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
+        <TabsList variant="underline">
+          <TabsTrigger value="agents">
+            <Bot size={13} strokeWidth={1.85} />
+            <span>Agent & Token 接入</span>
+          </TabsTrigger>
+          <TabsTrigger value="llm">
+            <Cpu size={13} strokeWidth={1.85} />
+            <span>决策路由模型 (LLM)</span>
+          </TabsTrigger>
+          <TabsTrigger value="storage">
+            <HardDrive size={13} strokeWidth={1.85} />
+            <span>实例与附件存储</span>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       <div className="p-5 space-y-6">
         {/* ================= TAB 1: Agent & Scoped Token 一键接入 ================= */}
@@ -447,103 +444,68 @@ export function GlobalSettingsModal({
           <>
             {/* 1. 新签发 Token 明文展示 + 三端一键接入精致代码框 */}
             {issuedResult && (
-              <section
-                className="rounded-2xl p-4 space-y-3.5 animate-fade-up"
-                style={{
-                  backgroundColor: 'var(--cue-bg)',
-                  border: '1px solid var(--cue-border)',
-                }}
-              >
+              <section className="rounded-2xl p-4 space-y-3.5 animate-fade-up bg-[var(--cue-bg)] border border-[var(--cue-border)]">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div
-                      className="text-[12.5px] font-medium flex items-center gap-1.5"
-                      style={{ color: 'var(--cue-color)' }}
-                    >
+                    <div className="text-[12.5px] font-medium flex items-center gap-1.5 text-[var(--cue-color)]">
                       <KeyRound size={13} />
                       Token「{issuedResult.token_info.name}」已签发（明文仅展示这一次）
                     </div>
-                    <p className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                    <p className="text-[11.5px] mt-0.5 text-[var(--text-secondary)]">
                       已自动生成 Claude Code、Antigravity 与 cuedo CLI 的即拷即用接入命令。
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIssuedResult(null)}
-                    className="text-[11.5px] underline cursor-pointer shrink-0"
-                    style={{ color: 'var(--text-muted)' }}
+                    className="text-[11.5px] underline cursor-pointer shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   >
                     我已保存，收起
                   </button>
                 </div>
 
                 {/* 明文 Token 拷贝条 */}
-                <div
-                  className="flex items-center justify-between gap-2 rounded-xl px-3 py-2"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    border: '1px solid var(--border-default)',
-                  }}
-                >
-                  <code
-                    className="font-seq text-[12px] break-all select-all"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
+                <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-default)]">
+                  <code className="font-seq text-[12px] break-all select-all text-[var(--text-primary)]">
                     {issuedResult.plain_token}
                   </code>
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
                     onClick={() =>
                       void handleCopy('plain-token', issuedResult.plain_token, '明文 Token 已复制')
                     }
-                    className="cuedo-btn-primary inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] shrink-0"
+                    className="shrink-0"
                   >
                     {copiedKey === 'plain-token' ? <Check size={12} /> : <Copy size={12} />}
                     <span>{copiedKey === 'plain-token' ? '已复制' : '复制 Token'}</span>
-                  </button>
+                  </Button>
                 </div>
 
                 {/* 精致三端代码预览盒 */}
-                <div
-                  className="rounded-xl overflow-hidden"
-                  style={{
-                    backgroundColor: 'var(--bg-code)',
-                    border: '1px solid var(--border-default)',
-                  }}
-                >
-                  <div
-                    className="flex items-center justify-between px-3 py-2"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderBottom: '1px solid var(--border-subtle)',
-                    }}
-                  >
-                    <div className="inline-flex items-center rounded-lg p-[2px]" style={{ backgroundColor: 'var(--bg-subtle)' }}>
-                      {(
-                        [
-                          { id: 'claude', label: 'Claude Code MCP' },
-                          { id: 'antigravity', label: 'Antigravity MCP' },
-                          { id: 'cli', label: 'cuedo CLI' },
-                        ] as const
-                      ).map((st) => (
-                        <button
-                          key={st.id}
-                          type="button"
-                          onClick={() => setSnippetTab(st.id)}
-                          className="rounded-md px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-all"
-                          style={{
-                            backgroundColor: snippetTab === st.id ? 'var(--bg-surface)' : 'transparent',
-                            color: snippetTab === st.id ? 'var(--text-primary)' : 'var(--text-muted)',
-                            boxShadow: snippetTab === st.id ? 'var(--shadow-xs)' : 'none',
-                          }}
-                        >
-                          {st.label}
-                        </button>
-                      ))}
-                    </div>
+                <div className="rounded-xl overflow-hidden bg-[var(--bg-code)] border border-[var(--border-default)]">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[var(--surface-card)] border-b border-[var(--border-subtle)]">
+                    <Tabs
+                      value={snippetTab}
+                      onValueChange={(v) => {
+                        if (v === 'claude' || v === 'antigravity' || v === 'cli') setSnippetTab(v);
+                      }}
+                    >
+                      <TabsList variant="segmented">
+                        <TabsTrigger value="claude" className="text-[11px] px-2">
+                          Claude Code MCP
+                        </TabsTrigger>
+                        <TabsTrigger value="antigravity" className="text-[11px] px-2">
+                          Antigravity MCP
+                        </TabsTrigger>
+                        <TabsTrigger value="cli" className="text-[11px] px-2">
+                          cuedo CLI
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
 
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="xs"
                       onClick={() => {
                         const snippets = buildSnippets(issuedResult.plain_token);
                         void handleCopy(
@@ -552,21 +514,17 @@ export function GlobalSettingsModal({
                           '接入配置片段已复制',
                         );
                       }}
-                      className="cuedo-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-[11px]"
                     >
                       {copiedKey === `snip-${snippetTab}` ? (
-                        <Check size={11} style={{ color: 'var(--done-color)' }} />
+                        <Check size={11} className="text-[var(--done-color)]" />
                       ) : (
                         <Copy size={11} />
                       )}
                       <span>{copiedKey === `snip-${snippetTab}` ? '已复制' : '一键复制'}</span>
-                    </button>
+                    </Button>
                   </div>
 
-                  <pre
-                    className="m-0 p-3.5 text-[11.5px] font-seq overflow-x-auto leading-[1.65]"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
+                  <pre className="m-0 p-3.5 text-[11.5px] font-seq overflow-x-auto leading-[1.65] text-[var(--text-primary)]">
                     <code>{buildSnippets(issuedResult.plain_token)[snippetTab]}</code>
                   </pre>
                 </div>
@@ -576,73 +534,53 @@ export function GlobalSettingsModal({
             {/* 2. 创建归属自己的外部 Agent */}
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3
-                  className="text-[12.5px] font-medium flex items-center gap-1.5"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <Bot size={14} style={{ color: 'var(--doing-color)' }} />
+                <h3 className="text-[12.5px] font-medium flex items-center gap-1.5 text-[var(--text-primary)]">
+                  <Bot size={14} className="text-[var(--doing-color)]" />
                   我的外部 Agent（Claude Code / Antigravity / Codex）
                 </h3>
-                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="text-[11px] text-[var(--text-muted)]">
                   创建后别忘了在对应「空间设置 → 成员」中拉入
                 </span>
               </div>
 
               <form
                 onSubmit={handleCreateAgent}
-                className="rounded-xl p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  border: '1px solid var(--border-subtle)',
-                }}
+                className="rounded-xl p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-[var(--bg-subtle)] border border-[var(--border-subtle)]"
               >
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                    @handle
-                  </label>
-                  <input
-                    type="text"
+                  <label className="block text-[11px] mb-1 text-[var(--text-muted)]">@handle</label>
+                  <Input
                     required
                     value={agentHandle}
                     onChange={(e) => setAgentHandle(e.target.value.toLowerCase())}
                     placeholder="如 zed-cc"
-                    className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
+                    className="font-seq"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                    展示名称
-                  </label>
-                  <input
-                    type="text"
+                  <label className="block text-[11px] mb-1 text-[var(--text-muted)]">展示名称</label>
+                  <Input
                     required
                     value={agentName}
                     onChange={(e) => setAgentName(e.target.value)}
                     placeholder="如 CC"
-                    className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px]"
                   />
                 </div>
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                  <label className="block text-[11px] mb-1 text-[var(--text-muted)]">
                     说明（可选）
                   </label>
-                  <input
-                    type="text"
+                  <Input
                     value={agentDesc}
                     onChange={(e) => setAgentDesc(e.target.value)}
                     placeholder="主仓研发 Claude Code"
-                    className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px]"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <button
-                    type="submit"
-                    disabled={creatingAgent}
-                    className="cuedo-btn-primary w-full inline-flex items-center justify-center gap-1 px-3 py-1.5 text-[12px]"
-                  >
+                  <Button type="submit" disabled={creatingAgent} className="w-full">
                     <Plus size={12} />
                     <span>创建</span>
-                  </button>
+                  </Button>
                 </div>
               </form>
 
@@ -653,92 +591,75 @@ export function GlobalSettingsModal({
                     return (
                       <div
                         key={ag.id}
-                        className="rounded-xl px-3.5 py-2.5 text-[12px]"
-                        style={{
-                          backgroundColor: 'var(--bg-surface)',
-                          border: '1px solid var(--border-subtle)',
-                        }}
+                        className="rounded-xl px-3.5 py-2.5 text-[12px] bg-[var(--surface-card)] border border-[var(--border-subtle)]"
                       >
                         {isEditing ? (
                           <div className="space-y-2">
-                            <input
-                              type="text"
+                            <Input
+                              inputSize="sm"
                               value={editAgentName}
                               onChange={(e) => setEditAgentName(e.target.value)}
                               placeholder="展示名称"
-                              className="cuedo-input w-full px-2 py-1 text-[12px]"
                             />
-                            <input
-                              type="text"
+                            <Input
+                              inputSize="sm"
                               value={editAgentDesc}
                               onChange={(e) => setEditAgentDesc(e.target.value)}
                               placeholder="简介（可选）"
-                              className="cuedo-input w-full px-2 py-1 text-[12px]"
                             />
                             <div className="flex justify-end gap-1.5">
-                              <button
-                                type="button"
+                              <Button
+                                variant="ghost"
+                                size="xs"
                                 onClick={() => setEditingAgentId(null)}
-                                className="rounded px-2 py-0.5 text-[11px] cursor-pointer"
-                                style={{ color: 'var(--text-muted)' }}
                               >
                                 取消
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleSaveEditAgent(ag.id)}
-                                className="cuedo-btn-primary px-2.5 py-0.5 text-[11px]"
-                              >
+                              </Button>
+                              <Button size="xs" onClick={() => void handleSaveEditAgent(ag.id)}>
                                 保存
-                              </button>
+                              </Button>
                             </div>
                           </div>
                         ) : (
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                                <span className="font-medium text-[var(--text-primary)]">
                                   {currentActor.name} · {ag.name}
                                 </span>
-                                <span
-                                  className="font-seq text-[11px]"
-                                  style={{ color: 'var(--text-muted)' }}
-                                >
+                                <span className="font-seq text-[11px] text-[var(--text-muted)]">
                                   @{ag.handle}
                                 </span>
                               </div>
                               {ag.description && (
-                                <div
-                                  className="text-[11px] truncate mt-0.5"
-                                  style={{ color: 'var(--text-muted)' }}
-                                >
+                                <div className="text-[11px] truncate mt-0.5 text-[var(--text-muted)]">
                                   {ag.description}
                                 </div>
                               )}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
+                              <Button
+                                variant="ghost"
+                                size="xs"
                                 title="编辑 Agent"
                                 onClick={() => {
                                   setEditingAgentId(ag.id);
                                   setEditAgentName(ag.name);
                                   setEditAgentDesc(ag.description ?? '');
                                 }}
-                                className="rounded px-1.5 py-0.5 text-[11px] cursor-pointer"
-                                style={{ color: 'var(--text-muted)' }}
+                                className="text-[var(--text-muted)]"
                               >
                                 编辑
-                              </button>
-                              <button
-                                type="button"
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
                                 title="删除 Agent"
                                 onClick={() => void handleDeleteAgent(ag)}
-                                className="cuedo-icon-btn w-6 h-6"
-                                style={{ color: 'var(--danger-color)' }}
+                                className="text-[var(--danger-color)] hover:text-[var(--danger-color)] hover:bg-[var(--danger-bg)]"
                               >
                                 <Trash2 size={12.5} />
-                              </button>
+                              </Button>
                             </div>
                           </div>
                         )}
@@ -751,25 +672,18 @@ export function GlobalSettingsModal({
 
             {/* 3. 签发 Scoped API Token */}
             <section className="space-y-3">
-              <h3
-                className="text-[12.5px] font-medium flex items-center gap-1.5"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                <Terminal size={13.5} style={{ color: 'var(--text-secondary)' }} />
+              <h3 className="text-[12.5px] font-medium flex items-center gap-1.5 text-[var(--text-primary)]">
+                <Terminal size={13.5} className="text-[var(--text-secondary)]" />
                 签发 Scoped API Token（支持 Space 白名单硬隔离）
               </h3>
 
               <form
                 onSubmit={handleIssueToken}
-                className="rounded-xl p-4 space-y-3.5"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  border: '1px solid var(--border-subtle)',
-                }}
+                className="rounded-xl p-4 space-y-3.5 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
                       绑定身份（自己或名下 Agent）
                     </label>
                     <CustomSelect
@@ -780,16 +694,14 @@ export function GlobalSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
                       Token 备注名
                     </label>
-                    <input
-                      type="text"
+                    <Input
                       required
                       value={tokenName}
                       onChange={(e) => setTokenName(e.target.value)}
                       placeholder="例如 MacBook Pro Claude Code"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px]"
                     />
                   </div>
                 </div>
@@ -815,14 +727,12 @@ export function GlobalSettingsModal({
                                 checked ? prev.filter((id) => id !== sp.id) : [...prev, sp.id],
                               );
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] cursor-pointer transition-colors"
-                            style={{
-                              backgroundColor: checked ? 'var(--accent-bg)' : 'var(--bg-surface)',
-                              color: checked ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                              border: checked
-                                ? '1px solid var(--accent-bg)'
-                                : '1px solid var(--border-default)',
-                            }}
+                            className={cn(
+                              'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] cursor-pointer transition-colors border',
+                              checked
+                                ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] border-[var(--accent-bg)]'
+                                : 'bg-[var(--surface-card)] text-[var(--text-secondary)] border-[var(--border-default)] hover:border-[var(--border-strong)]',
+                            )}
                           >
                             <span>{sp.name}</span>
                             <span className="font-seq text-[10px] opacity-75">/{sp.slug}</span>
@@ -834,24 +744,20 @@ export function GlobalSettingsModal({
                 </div>
 
                 <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={issuingToken}
-                    className="cuedo-btn-primary inline-flex items-center gap-1.5 px-4 py-1.5 text-[12px]"
-                  >
+                  <Button type="submit" disabled={issuingToken}>
                     <KeyRound size={12} />
                     <span>{issuingToken ? '签发中…' : '签发 Token 并生成接入命令'}</span>
-                  </button>
+                  </Button>
                 </div>
               </form>
 
               {/* 已有 Token 脱敏列表 */}
               {loadingAgents ? (
-                <div className="py-4 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                <div className="py-4 text-center text-[12px] text-[var(--text-muted)]">
                   加载 Token 列表…
                 </div>
               ) : tokens.length === 0 ? (
-                <div className="py-4 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                <div className="py-4 text-center text-[12px] text-[var(--text-muted)]">
                   尚未签发任何 API Token。
                 </div>
               ) : (
@@ -859,33 +765,21 @@ export function GlobalSettingsModal({
                   {tokens.map((tk) => (
                     <div
                       key={tk.id}
-                      className="rounded-xl px-3.5 py-2.5 text-[12px] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        border: '1px solid var(--border-subtle)',
-                      }}
+                      className="rounded-xl px-3.5 py-2.5 text-[12px] flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[var(--surface-card)] border border-[var(--border-subtle)]"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                            {tk.name}
-                          </span>
-                          <code
-                            className="font-seq text-[11px] px-1.5 py-[1px] rounded"
-                            style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
-                          >
+                          <span className="font-medium text-[var(--text-primary)]">{tk.name}</span>
+                          <Badge variant="secondary" className="font-seq text-[11px]">
                             {tk.token_prefix}…
-                          </code>
+                          </Badge>
                           {tk.actor && (
-                            <span className="font-seq text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            <span className="font-seq text-[11px] text-[var(--text-muted)]">
                               @{tk.actor.handle}
                             </span>
                           )}
                         </div>
-                        <div
-                          className="flex items-center gap-2 flex-wrap text-[11px]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
+                        <div className="flex items-center gap-2 flex-wrap text-[11px] text-[var(--text-muted)]">
                           {tk.allowed_space_ids === null ? (
                             <span>权限：全部可见空间</span>
                           ) : (
@@ -903,17 +797,14 @@ export function GlobalSettingsModal({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
+                      <Button
+                        variant="destructive"
+                        size="xs"
                         onClick={() => void handleRevokeToken(tk.id)}
-                        className="rounded-lg px-2.5 py-1 text-[11.5px] font-medium cursor-pointer shrink-0"
-                        style={{
-                          backgroundColor: 'var(--danger-bg)',
-                          color: 'var(--danger-color)',
-                        }}
+                        className="shrink-0"
                       >
                         吊销
-                      </button>
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -925,32 +816,24 @@ export function GlobalSettingsModal({
         {/* ================= TAB 2: LLM 决策路由模型配置 ================= */}
         {tab === 'llm' && (
           <form onSubmit={handleSaveLlm} className="space-y-4">
-            <div
-              className="rounded-xl p-3.5 text-[12px] leading-relaxed"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                border: '1px solid var(--border-subtle)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              CueDo 内置仅有一个<strong className="font-medium" style={{ color: 'var(--text-primary)' }}>极轻、无状态决策路由模型</strong>，用于将底部万能输入框的自然语言与多模态截图路由为 6 个正交动作。不配置 API Key 时自动走确定性规则降级，不阻断正常使用。
+            <div className="rounded-xl p-3.5 text-[12px] leading-relaxed bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+              CueDo 内置仅有一个
+              <strong className="font-medium text-[var(--text-primary)]">
+                极轻、无状态决策路由模型
+              </strong>
+              ，用于将底部万能输入框的自然语言与多模态截图路由为 6 个正交动作。不配置 API Key 时自动走确定性规则降级，不阻断正常使用。
             </div>
 
             {loadingSettings && !settings ? (
-              <div className="py-6 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                读取配置中…
-              </div>
+              <div className="py-6 text-center text-[12px] text-[var(--text-muted)]">读取配置中…</div>
             ) : (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label
-                      className="flex items-center justify-between text-[12px] font-medium mb-1"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
+                    <label className="flex items-center justify-between text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
                       <span>Provider 协议</span>
                       {isEnvLocked('llm.provider') && (
-                        <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--cue-color)' }}>
+                        <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--cue-color)]">
                           <Lock size={10} /> 环境变量锁定
                         </span>
                       )}
@@ -965,87 +848,76 @@ export function GlobalSettingsModal({
                   </div>
 
                   <div>
-                    <label
-                      className="flex items-center justify-between text-[12px] font-medium mb-1"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
+                    <label className="flex items-center justify-between text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
                       <span>模型名称（Model）</span>
                       {isEnvLocked('llm.model') && (
-                        <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--cue-color)' }}>
+                        <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--cue-color)]">
                           <Lock size={10} /> 环境变量锁定
                         </span>
                       )}
                     </label>
-                    <input
-                      type="text"
+                    <Input
                       disabled={isEnvLocked('llm.model')}
                       value={llmModel}
                       onChange={(e) => setLlmModel(e.target.value)}
                       placeholder="例如 gpt-4o-mini / claude-sonnet-4-20250514"
-                      className="cuedo-input w-full px-3 py-1.5 text-[12.5px] font-seq"
+                      className="font-seq"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label
-                    className="flex items-center justify-between text-[12px] font-medium mb-1"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
+                  <label className="flex items-center justify-between text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
                     <span>接口基址（Base URL）</span>
                     {isEnvLocked('llm.base_url') && (
-                      <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--cue-color)' }}>
+                      <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--cue-color)]">
                         <Lock size={10} /> 环境变量锁定
                       </span>
                     )}
                   </label>
-                  <input
-                    type="text"
+                  <Input
                     disabled={isEnvLocked('llm.base_url')}
                     value={llmBaseUrl}
                     onChange={(e) => setLlmBaseUrl(e.target.value)}
                     placeholder="https://api.openai.com/v1"
-                    className="cuedo-input w-full px-3 py-2 text-[12.5px] font-seq"
+                    className="font-seq"
                   />
                 </div>
 
                 <div>
-                  <label
-                    className="flex items-center justify-between text-[12px] font-medium mb-1"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
+                  <label className="flex items-center justify-between text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
                     <span>
                       API Key{' '}
                       {settings?.llm.has_api_key && (
-                        <span className="font-normal ml-1" style={{ color: 'var(--done-color)' }}>
+                        <span className="font-normal ml-1 text-[var(--done-color)]">
                           （已配置，留空保持不变）
                         </span>
                       )}
                     </span>
                     {isEnvLocked('llm.api_key') && (
-                      <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--cue-color)' }}>
+                      <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--cue-color)]">
                         <Lock size={10} /> 环境变量锁定
                       </span>
                     )}
                   </label>
-                  <input
+                  <Input
                     type="password"
                     disabled={isEnvLocked('llm.api_key')}
                     value={llmApiKey}
                     onChange={(e) => setLlmApiKey(e.target.value)}
                     placeholder={settings?.llm.has_api_key ? '••••••••（输入新 Key 将覆盖）' : 'sk-...'}
-                    className="cuedo-input w-full px-3 py-2 text-[12.5px] font-seq"
+                    className="font-seq"
                   />
                 </div>
 
                 {llmTestResult && (
                   <div
-                    className="rounded-xl p-3 text-[12px] flex items-start gap-2.5"
-                    style={{
-                      backgroundColor: llmTestResult.ok ? 'var(--done-bg)' : 'var(--danger-bg)',
-                      border: `1px solid ${llmTestResult.ok ? 'var(--done-border)' : 'var(--danger-border)'}`,
-                      color: llmTestResult.ok ? 'var(--done-color)' : 'var(--danger-color)',
-                    }}
+                    className={cn(
+                      'rounded-xl p-3 text-[12px] flex items-start gap-2.5 border',
+                      llmTestResult.ok
+                        ? 'bg-[var(--done-bg)] border-[var(--done-border)] text-[var(--done-color)]'
+                        : 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger-color)]',
+                    )}
                   >
                     {llmTestResult.ok ? (
                       <CheckCircle2 size={14} className="shrink-0 mt-0.5" />
@@ -1064,23 +936,18 @@ export function GlobalSettingsModal({
                 )}
 
                 <div className="flex items-center justify-between pt-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
                     disabled={testingLlm}
                     onClick={() => void handleTestLlm()}
-                    className="cuedo-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12px]"
                   >
                     {testingLlm && <Loader2 size={12} className="animate-spin" />}
                     <span>{testingLlm ? '正在探测…' : '测试连通性'}</span>
-                  </button>
+                  </Button>
 
-                  <button
-                    type="submit"
-                    disabled={savingSettings}
-                    className="cuedo-btn-primary px-4 py-2 text-[12px]"
-                  >
+                  <Button type="submit" disabled={savingSettings}>
                     {savingSettings ? '保存中…' : '保存模型配置'}
-                  </button>
+                  </Button>
                 </div>
               </>
             )}
@@ -1092,41 +959,38 @@ export function GlobalSettingsModal({
           <form onSubmit={handleSaveStorage} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                <label className="block text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
                   实例名称
                 </label>
-                <input
-                  type="text"
+                <Input
                   disabled={isEnvLocked('instance.name')}
                   value={instanceName}
                   onChange={(e) => setInstanceName(e.target.value)}
-                  className="cuedo-input w-full px-3 py-2 text-[12.5px]"
                 />
               </div>
               <div>
-                <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                <label className="block text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
                   外部访问地址（Public URL）
                 </label>
-                <input
+                <Input
                   type="url"
                   disabled={isEnvLocked('instance.public_url')}
                   value={publicUrl}
                   onChange={(e) => setPublicUrl(e.target.value)}
                   placeholder={window.location.origin}
-                  className="cuedo-input w-full px-3 py-2 text-[12.5px] font-seq"
+                  className="font-seq"
                 />
               </div>
             </div>
 
-            <div className="pt-3 space-y-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+            <Separator />
+
+            <div className="space-y-3">
               <div>
-                <label
-                  className="flex items-center justify-between text-[12px] font-medium mb-1"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
+                <label className="flex items-center justify-between text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
                   <span>附件存储驱动（BlobStore）</span>
                   {isEnvLocked('storage.driver') && (
-                    <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--cue-color)' }}>
+                    <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--cue-color)]">
                       <Lock size={10} /> 环境变量锁定
                     </span>
                   )}
@@ -1141,76 +1005,63 @@ export function GlobalSettingsModal({
               </div>
 
               {storageDriver === 's3' && (
-                <div
-                  className="rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    border: '1px solid var(--border-subtle)',
-                  }}
-                >
+                <div className="rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
                   <div className="sm:col-span-2">
-                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
                       S3 Endpoint
                     </label>
-                    <input
-                      type="text"
+                    <Input
                       disabled={isEnvLocked('storage.s3_endpoint')}
                       value={s3Endpoint}
                       onChange={(e) => setS3Endpoint(e.target.value)}
                       placeholder="https://<account>.r2.cloudflarestorage.com"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
+                      className="font-seq"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                      Bucket
-                    </label>
-                    <input
-                      type="text"
+                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">Bucket</label>
+                    <Input
                       disabled={isEnvLocked('storage.s3_bucket')}
                       value={s3Bucket}
                       onChange={(e) => setS3Bucket(e.target.value)}
                       placeholder="cuedo-blobs"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
+                      className="font-seq"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                      Region
-                    </label>
-                    <input
-                      type="text"
+                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">Region</label>
+                    <Input
                       disabled={isEnvLocked('storage.s3_region')}
                       value={s3Region}
                       onChange={(e) => setS3Region(e.target.value)}
                       placeholder="auto"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
+                      className="font-seq"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
                       Access Key ID {settings?.storage.has_s3_credentials ? '（已配置）' : ''}
                     </label>
-                    <input
+                    <Input
                       type="password"
                       disabled={isEnvLocked('storage.s3_access_key_id')}
                       value={s3AccessKey}
                       onChange={(e) => setS3AccessKey(e.target.value)}
                       placeholder="留空保持不变"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
+                      className="font-seq"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
                       Secret Access Key {settings?.storage.has_s3_credentials ? '（已配置）' : ''}
                     </label>
-                    <input
+                    <Input
                       type="password"
                       disabled={isEnvLocked('storage.s3_secret_access_key')}
                       value={s3SecretKey}
                       onChange={(e) => setS3SecretKey(e.target.value)}
                       placeholder="留空保持不变"
-                      className="cuedo-input w-full px-2.5 py-1.5 text-[12.5px] font-seq"
+                      className="font-seq"
                     />
                   </div>
                 </div>
@@ -1218,13 +1069,9 @@ export function GlobalSettingsModal({
             </div>
 
             <div className="flex justify-end pt-2">
-              <button
-                type="submit"
-                disabled={savingSettings}
-                className="cuedo-btn-primary px-4 py-2 text-[12px]"
-              >
+              <Button type="submit" disabled={savingSettings}>
                 {savingSettings ? '保存中…' : '保存实例与存储配置'}
-              </button>
+              </Button>
             </div>
           </form>
         )}

@@ -1,7 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { SLUG_REGEX, slugifySpaceName, type Space } from '@cuedo/shared';
-import { api, ApiClientError } from '../../lib/api.ts';
+import { api, ApiClientError } from '@/lib/api.ts';
+import { Button } from '../ui/button.tsx';
+import { Input } from '../ui/input.tsx';
 import { Modal } from '../ui/Modal.tsx';
+import { Textarea } from '../ui/textarea.tsx';
 
 interface CreateSpaceModalProps {
   open: boolean;
@@ -9,7 +12,7 @@ interface CreateSpaceModalProps {
   onCreated: (space: Space) => void;
 }
 
-/** 新建 Space 极简弹窗 */
+/** 新建 Space 极简弹窗（基于 shadcn/ui Dialog + Input + Textarea + Button） */
 export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalProps) {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -75,31 +78,28 @@ export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalP
     >
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         <div>
-          <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+          <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
             空间名称
           </label>
-          <input
-            type="text"
+          <Input
+            inputSize="lg"
             required
             autoFocus
             maxLength={80}
             value={name}
             onChange={(e) => handleNameChange(e.target.value)}
             placeholder="例如：核心研发、产品运营、个人杂记"
-            className="cuedo-input w-full px-3 py-2 text-[13px]"
           />
         </div>
 
         <div>
-          <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+          <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
             短标识（Slug，用于 URL / CLI / MCP）
           </label>
           <div className="flex items-center gap-1.5">
-            <span className="text-[12px] font-seq" style={{ color: 'var(--text-muted)' }}>
-              /spaces/
-            </span>
-            <input
-              type="text"
+            <span className="text-[12px] font-seq text-[var(--text-muted)]">/spaces/</span>
+            <Input
+              inputSize="lg"
               maxLength={48}
               value={slug}
               onChange={(e) => {
@@ -107,53 +107,38 @@ export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalP
                 setSlug(e.target.value.toLowerCase());
               }}
               placeholder="自动生成，如 core-dev"
-              className="cuedo-input flex-1 px-3 py-2 text-[13px] font-seq"
+              className="flex-1 font-seq"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-[12px] font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+          <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
             简介（可选）
           </label>
-          <textarea
+          <Textarea
             rows={2}
             maxLength={500}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="一句话描述这个空间的协作目标或范围"
-            className="cuedo-input w-full px-3 py-2 text-[13px] resize-none"
+            className="resize-none text-[13px]"
           />
         </div>
 
         {error && (
-          <div
-            className="rounded-lg px-3 py-2 text-[12px]"
-            style={{
-              backgroundColor: 'var(--danger-bg)',
-              border: '1px solid var(--danger-border)',
-              color: 'var(--danger-color)',
-            }}
-          >
+          <div className="rounded-lg px-3 py-2 text-[12px] bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-color)]">
             {error}
           </div>
         )}
 
         <div className="flex items-center justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="cuedo-btn-secondary px-3.5 py-2 text-[12.5px]"
-          >
+          <Button variant="secondary" onClick={onClose}>
             取消
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="cuedo-btn-primary px-4 py-2 text-[12.5px]"
-          >
+          </Button>
+          <Button type="submit" disabled={submitting}>
             {submitting ? '正在创建…' : '创建空间'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

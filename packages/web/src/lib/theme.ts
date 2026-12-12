@@ -4,7 +4,7 @@ export type ThemeMode = 'light' | 'dark';
 
 const STORAGE_KEY = 'cuedo.theme';
 
-/** 读取当前生效的主题（默认优雅暖瓷白 light） */
+/** 读取当前生效的主题（默认 Linear Light-First 护眼浅色模式） */
 export function getInitialTheme(): ThemeMode {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -17,12 +17,14 @@ export function getInitialTheme(): ThemeMode {
   return 'light';
 }
 
-/** 亮/暗双主题持久化 Hook */
+/** 亮/暗双主题持久化 Hook（同步维护 data-theme 与 .dark 以完整兼容 shadcn/ui） */
 export function useTheme() {
   const [theme, setThemeState] = useState<ThemeMode>(getInitialTheme);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
+    const root = document.documentElement;
+    root.setAttribute('data-theme', theme);
+    root.classList.toggle('dark', theme === 'dark');
     try {
       localStorage.setItem(STORAGE_KEY, theme);
     } catch {

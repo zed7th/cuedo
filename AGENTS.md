@@ -25,6 +25,8 @@ CueDo 使用 Bun Workspaces 管理全栈代码：
    - 后端统一保留自研 HMAC-SHA256 Session Cookie（人类 Web）与 SHA-256 哈希 `cd_` Bearer Token（空间白名单交集硬隔离），以及基于 `expected_version` 的乐观锁 CAS 409 Diff 机制。
 3. **中文注释与清晰语义**：
    - 新增或修改的代码注释、JSDoc 说明、错误提示与文档统一使用简洁准确的**中文**（专有技术术语保留英文原词）。
+4. **前端 Linear Light-First 设计系统与 shadcn/ui 规范**：
+   - 后续所有 `packages/web` UI 开发必须遵循 [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) 的 Linear 浅色优先材质、双主题 Token 与视觉红线，优先复用 `packages/web/src/components/ui/` 中的标准 shadcn/ui 原语组件，严禁出现原生 `<select>` / checkbox。
 
 ## 3. Hono v5 Agent-first 验证工作流
 
