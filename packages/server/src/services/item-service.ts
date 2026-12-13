@@ -472,7 +472,7 @@ export class ItemService {
     });
   }
 
-  /** 排序比较器：按优先级 urgent > normal > low，其次 updated_at 倒序 */
+  /** 排序比较器：按优先级 urgent (P0) > high (P1) > normal (P2) > low (P3)，其次 updated_at 倒序 */
   private sortItemsByPriorityAndUpdated(list: ItemWithRelations[]): ItemWithRelations[] {
     return [...list].sort((a, b) => {
       const pw = PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority];

@@ -53,3 +53,14 @@ CueDo 只维护纯净的**任务活快照**（`body` / `notes` / `progress` / `l
    cuedo download <attachmentId> -o /tmp/cuedo-att-<attachmentId>.png
    ```
 3. 下载后直接用本地文件读取工具查看，并在任务 `progress` 中引用你发现的根因，避免重复下载。
+
+## 5. 任务优先级分级约定（P0 ~ P3）
+
+`create_task` / `update_task` / `list_tasks` 及 CLI `--priority` 统一采用研发标准 **4 级优先级**（排序权重 `urgent > high > normal > low`）：
+
+| 枚举值 | 代号 | 中文含义 | 适用场景 |
+| :--- | :--- | :--- | :--- |
+| `urgent` | **P0** | 紧急 | 阻断性缺陷、线上故障、必须立即处理的最高优事项 |
+| `high` | **P1** | 高 | 重要需求、高优缺陷、当前迭代核心交付事项 |
+| `normal` | **P2** | 中（默认） | 常规开发与日常推进事项 |
+| `low` | **P3** | 低 | 可延后优化、锦上添花或低紧迫度事项 |

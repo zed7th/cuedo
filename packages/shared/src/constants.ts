@@ -11,15 +11,65 @@ export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 /** 活跃任务状态集合（默认列表、决策模型上下文、MCP active 资源使用） */
 export const ACTIVE_ITEM_STATUSES = ['todo', 'doing', 'cue'] as const;
 
-/** 任务优先级（极简 3 档） */
-export const ITEM_PRIORITIES = ['urgent', 'normal', 'low'] as const;
+/** 任务优先级（研发标准 4 级：P0 紧急 / P1 高 / P2 中 / P3 低） */
+export const ITEM_PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
 export type ItemPriority = (typeof ITEM_PRIORITIES)[number];
+
+/** 任务优先级标准代号 */
+export type ItemPriorityCode = 'P0' | 'P1' | 'P2' | 'P3';
 
 /** 优先级排序权重（数字越小优先级越高） */
 export const PRIORITY_WEIGHT: Record<ItemPriority, number> = {
   urgent: 0,
-  normal: 1,
-  low: 2,
+  high: 1,
+  normal: 2,
+  low: 3,
+};
+
+/** 优先级自解释元数据（供服务端、前端、CLI 统一复用） */
+export interface ItemPriorityMeta {
+  readonly value: ItemPriority;
+  readonly code: ItemPriorityCode;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly weight: number;
+  readonly description: string;
+}
+
+/** 四级优先级标准元数据映射 */
+export const ITEM_PRIORITY_META: Record<ItemPriority, ItemPriorityMeta> = {
+  urgent: {
+    value: 'urgent',
+    code: 'P0',
+    label: '紧急',
+    shortLabel: 'P0 紧急',
+    weight: 0,
+    description: '阻断性缺陷、线上故障或需立即处理的最高优先级事项',
+  },
+  high: {
+    value: 'high',
+    code: 'P1',
+    label: '高',
+    shortLabel: 'P1 高',
+    weight: 1,
+    description: '重要需求、高优缺陷或当前迭代核心交付事项',
+  },
+  normal: {
+    value: 'normal',
+    code: 'P2',
+    label: '中',
+    shortLabel: 'P2 中',
+    weight: 2,
+    description: '常规开发与日常推进事项（默认级别）',
+  },
+  low: {
+    value: 'low',
+    code: 'P3',
+    label: '低',
+    shortLabel: 'P3 低',
+    weight: 3,
+    description: '可延后优化、锦上添花或低紧迫度事项',
+  },
 };
 
 /** 参与者类型（人机同构） */

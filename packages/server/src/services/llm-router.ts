@@ -51,13 +51,13 @@ function buildRouterSystemPrompt(): string {
 
 ## 6 个正交原子动作（type）
 1. "create": 新建任务
-   { "type": "create", "temp_ref"?: "$new_1", "title": "一句话标题", "status"?: "todo"|"doing"|"cue"|"done", "priority"?: "urgent"|"normal"|"low", "tags"?: ["auth"], "assignee"?: "handle"|null, "cue_to"?: "handle"|null, "parent_seq"?: 12|"$new_1"|null, "due_at"?: "ISO8601"|null, "body"?: "背景与目标", "notes"?: ["验收要点"], "progress"?: "最新进展"|null, "links"?: [{"label":"","uri":"","kind":"pr"|"commit"|"file"|"url"}], "attachment_ids"?: ["id"], "attachment_captions"?: { "attachment_id": "简短图注" } }
+   { "type": "create", "temp_ref"?: "$new_1", "title": "一句话标题", "status"?: "todo"|"doing"|"cue"|"done", "priority"?: "urgent"|"high"|"normal"|"low", "tags"?: ["auth"], "assignee"?: "handle"|null, "cue_to"?: "handle"|null, "parent_seq"?: 12|"$new_1"|null, "due_at"?: "ISO8601"|null, "body"?: "背景与目标", "notes"?: ["验收要点"], "progress"?: "最新进展"|null, "links"?: [{"label":"","uri":"","kind":"pr"|"commit"|"file"|"url"}], "attachment_ids"?: ["id"], "attachment_captions"?: { "attachment_id": "简短图注" } }
 2. "update": 增量更新任务（保留未提及字段）
-   { "type": "update", "target_seq": 12|"$new_1", "title"?: "...", "body_mode"?: "keep"|"replace"|"merge", "body"?: "...", "add_notes"?: ["..."], "remove_notes"?: ["..."], "progress"?: "..."|null, "add_links"?: [...], "remove_link_uris"?: [...], "add_attachment_ids"?: [...], "attachment_captions"?: {...}, "priority"?: "urgent"|"normal"|"low", "tags_add"?: [...], "tags_remove"?: [...], "assignee"?: "handle"|null, "cue_to"?: "handle"|null, "parent_seq"?: 12|"$new_1"|null, "due_at"?: "ISO8601"|null }
+   { "type": "update", "target_seq": 12|"$new_1", "title"?: "...", "body_mode"?: "keep"|"replace"|"merge", "body"?: "...", "add_notes"?: ["..."], "remove_notes"?: ["..."], "progress"?: "..."|null, "add_links"?: [...], "remove_link_uris"?: [...], "add_attachment_ids"?: [...], "attachment_captions"?: {...}, "priority"?: "urgent"|"high"|"normal"|"low", "tags_add"?: [...], "tags_remove"?: [...], "assignee"?: "handle"|null, "cue_to"?: "handle"|null, "parent_seq"?: 12|"$new_1"|null, "due_at"?: "ISO8601"|null }
 3. "set_status": 状态流转（含呼叫 cue）
    { "type": "set_status", "target_seq": 12|"$new_1", "status": "todo"|"doing"|"cue"|"done"|"canceled", "cue_to"?: "handle"|null, "progress"?: "..."|null, "add_links"?: [...] }
 4. "query": 结构化查询（由后端直查 SQLite）
-   { "type": "query", "statuses"?: [...], "assignee"?: "handle"|"me"|"unassigned", "cue_to"?: "handle"|"me", "tag"?: "...", "priority"?: "...", "keyword"?: "...", "due_before"?: "ISO8601", "limit"?: 30 }
+   { "type": "query", "statuses"?: [...], "assignee"?: "handle"|"me"|"unassigned", "cue_to"?: "handle"|"me", "tag"?: "...", "priority"?: "urgent"|"high"|"normal"|"low", "keyword"?: "...", "due_before"?: "ISO8601", "limit"?: 30 }
 5. "undo": 撤销最近变更
    { "type": "undo", "target_seq"?: 12 }
 6. "clarify": 仅当用户指代严重模糊且无法从上下文或 focused_item_seq 确定目标任务时产出
@@ -65,6 +65,11 @@ function buildRouterSystemPrompt(): string {
 
 ## 核心规则
 - 成员 handle 必须来自当前空间成员列表（不要带 @ 前缀）。
+- 问题分级采用研发标准 4 级（未提及紧迫程度时默认 "normal" 或省略）：
+  - "urgent"（P0 紧急）：P0、紧急、加急、阻断、线上故障、blocker、马上处理
+  - "high"（P1 高）：P1、高、高优、高优先级、优先、重要、尽快
+  - "normal"（P2 中）：P2、中、普通、一般、常规
+  - "low"（P3 低）：P3、低、低优、低优先级、延后、不急
 - 若用户提到“给 @xx 看/过目/验收/拍板/cue”，使用 status="cue" 并设置 cue_to="xx"（未指定人时可省略 cue_to）。
 - 若用户要求对已有任务的详细描述做补充融合，请使用 update 且设置 body_mode="merge"。
 - 若输入包含图片附件，请看图提炼任务标题/正文要点，并将图片 ID 挂载到 attachment_ids / add_attachment_ids，同时在 attachment_captions 中为每张图片生成一句简短中文图注。
@@ -250,13 +255,8 @@ export function parseFallbackCommand(
     })
     .trim();
 
-  // 提取优先级关键词
-  let priority: ItemPriority | undefined;
-  if (/\b(?:urgent|p0)\b|紧急|加急/i.test(text)) {
-    priority = 'urgent';
-  } else if (/\b(?:low|p2)\b|低优|不急/i.test(text)) {
-    priority = 'low';
-  }
+  // 提取四级优先级关键词（P0 urgent > P1 high > P3 low > P2 normal）
+  const priority = detectFallbackPriority(text);
 
   const finalTitle =
     titleLine.replace(/\s{2,}/g, ' ').trim().slice(0, 200) ||
@@ -277,6 +277,23 @@ export function parseFallbackCommand(
     actions: [createAction],
     reply: `已创建任务「${finalTitle}」（当前未配置 LLM，已使用规则模式；可在设置中配置 LLM 解锁完整自然语言路由）`,
   };
+}
+
+/** 从文本中识别四级优先级关键词（P0 urgent / P1 high / P2 normal / P3 low） */
+function detectFallbackPriority(text: string): ItemPriority | undefined {
+  if (/\b(?:urgent|p0)\b|紧急|加急|阻断|线上故障/i.test(text)) {
+    return 'urgent';
+  }
+  if (/\b(?:high|p1)\b|高优先级|高优|重要|(?<!低|中|普通)优先(?!级)/i.test(text)) {
+    return 'high';
+  }
+  if (/\b(?:low|p3)\b|低优先级|低优|延后|不急/i.test(text)) {
+    return 'low';
+  }
+  if (/\b(?:normal|p2)\b|中优先级|普通优先级/i.test(text)) {
+    return 'normal';
+  }
+  return undefined;
 }
 
 /** 从 cue 附加文本中提取可选的 @handle 与进展说明 */

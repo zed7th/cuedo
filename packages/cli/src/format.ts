@@ -1,5 +1,6 @@
 // CueDo CLI 终端人类友好排版与 409 版本冲突 Diff 展示工具
 import {
+  ITEM_PRIORITY_META,
   formatSeq,
   renderItemSnapshotMarkdown,
   type Attachment,
@@ -61,15 +62,18 @@ export function formatStatusBadge(status: ItemStatus, cueToHandle?: string | nul
   }
 }
 
-/** 格式化优先级标签 */
+/** 格式化优先级标签（P0 红 / P1 橙黄 / P2 默认 / P3 灰） */
 export function formatPriorityBadge(priority: ItemPriority): string {
+  const badge = `[${ITEM_PRIORITY_META[priority].code}]`;
   switch (priority) {
     case 'urgent':
-      return ansi.red(ansi.bold('[!urgent]'));
+      return ansi.red(ansi.bold(badge));
+    case 'high':
+      return ansi.yellow(ansi.bold(badge));
     case 'normal':
-      return ansi.dim('[normal]');
+      return badge;
     case 'low':
-      return ansi.dim('[low]');
+      return ansi.dim(badge);
   }
 }
 
@@ -130,7 +134,7 @@ function formatItemRow(item: ItemWithRelations, showSpace = false): string {
   const seqStr = ansi.bold(formatSeq(item.seq));
   const verStr = ansi.dim(`v${item.version}`);
   const statusStr = formatStatusBadge(item.status, item.cue_to?.handle ?? null);
-  const prioStr = item.priority === 'urgent' ? ` ${formatPriorityBadge(item.priority)}` : '';
+  const prioStr = item.priority !== 'normal' ? ` ${formatPriorityBadge(item.priority)}` : '';
   const assigneeStr = item.assignee ? ` ${ansi.cyan(`@${item.assignee.handle}`)}` : '';
   const tagsStr =
     item.tags.length > 0 ? ` ${ansi.dim(item.tags.map((t) => `#${t}`).join(' '))}` : '';

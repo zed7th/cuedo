@@ -6,23 +6,31 @@ import {
   BOARD_COLUMNS,
   CommandRequestSchema,
   CreateExternalLinkRequestSchema,
+  CreateItemRequestSchema,
   HandleSchema,
+  ITEM_PRIORITIES,
+  ITEM_PRIORITY_META,
   ITEM_STATUSES,
+  ItemPrioritySchema,
   ItemSchema,
   ItemSnapshotSchema,
   MCP_TOOL_NAMES,
+  McpCreateTaskInputSchema,
   McpCueTaskInputSchema,
   McpListTasksInputSchema,
   McpUpdateTaskInputSchema,
+  PRIORITY_WEIGHT,
   RouterOutputSchema,
   SetupRequestSchema,
   SlugSchema,
   SseEventSchema,
   buildSpaceActiveResourceUri,
   buildTaskSnapshotResourceUri,
+  comparePriority,
   createEmptySnapshot,
   formatItemCompactLine,
   formatSeq,
+  getPriorityMeta,
   isItemCuedTo,
   isTerminalStatus,
   normalizeHandle,
@@ -47,6 +55,47 @@ describe('常量与基础标量 Schema', () => {
       'update_task',
       'cue_task',
     ]);
+  });
+
+  test('四级优先级常量、权重、自解释元数据与校验 Schema 准确', () => {
+    expect(ITEM_PRIORITIES).toEqual(['urgent', 'high', 'normal', 'low']);
+    expect(PRIORITY_WEIGHT).toEqual({
+      urgent: 0,
+      high: 1,
+      normal: 2,
+      low: 3,
+    });
+
+    // 元数据与代号映射（P0 / P1 / P2 / P3）
+    expect(ITEM_PRIORITY_META.urgent.code).toBe('P0');
+    expect(ITEM_PRIORITY_META.high.code).toBe('P1');
+    expect(ITEM_PRIORITY_META.normal.code).toBe('P2');
+    expect(ITEM_PRIORITY_META.low.code).toBe('P3');
+    expect(getPriorityMeta('high')).toEqual(ITEM_PRIORITY_META.high);
+    expect(getPriorityMeta('high').label).toBe('高');
+    expect(getPriorityMeta('high').shortLabel).toBe('P1 高');
+
+    // 排序比较工具：urgent < high < normal < low
+    const shuffled = ['low', 'normal', 'urgent', 'high'] as const;
+    expect([...shuffled].sort(comparePriority)).toEqual(['urgent', 'high', 'normal', 'low']);
+
+    // 所有派生 Schema 均支持 'high' 且拒绝非法优先级
+    expect(ItemPrioritySchema.parse('high')).toBe('high');
+    expect(() => ItemPrioritySchema.parse('critical')).toThrow();
+    expect(CreateItemRequestSchema.parse({ title: '高优需求', priority: 'high' }).priority).toBe(
+      'high',
+    );
+    expect(
+      McpCreateTaskInputSchema.parse({ title: 'MCP 高优任务', priority: 'high' }).priority,
+    ).toBe('high');
+    expect(
+      McpUpdateTaskInputSchema.parse({ seq: 1, expected_version: 1, priority: 'high' }).priority,
+    ).toBe('high');
+    expect(McpListTasksInputSchema.parse({ priority: 'high' }).priority).toBe('high');
+
+    // JSON Schema 导出包含完整 4 档优先级枚举
+    const priorityJsonSchema = z.toJSONSchema(ItemPrioritySchema);
+    expect(priorityJsonSchema.enum).toEqual(['urgent', 'high', 'normal', 'low']);
   });
 
   test('HandleSchema 与 SlugSchema 校验与规范化', () => {
@@ -172,6 +221,25 @@ describe('无状态决策模型 6 个正交动作 Schema', () => {
     const jsonSchema = z.toJSONSchema(RouterOutputSchema);
     expect(jsonSchema.type).toBe('object');
     expect(jsonSchema.properties).toBeDefined();
+    // 确认 RouterOutput JSON Schema 中已导出 4 级优先级（含 high）
+    const serialized = JSON.stringify(jsonSchema);
+    expect(serialized).toContain('"urgent","high","normal","low"');
+  });
+
+  test('RouterOutputSchema 支持 high 优先级的 create / update / query 动作', () => {
+    const output = RouterOutputSchema.parse({
+      confidence: 'high',
+      reply: '已创建并筛选 P1 高优先级任务',
+      actions: [
+        { type: 'create', title: '优化首页加载耗时', priority: 'high' },
+        { type: 'update', target_seq: 12, priority: 'high' },
+        { type: 'query', priority: 'high', limit: 10 },
+      ],
+    });
+    expect(output.actions).toHaveLength(3);
+    expect(output.actions[0]?.type === 'create' && output.actions[0].priority).toBe('high');
+    expect(output.actions[1]?.type === 'update' && output.actions[1].priority).toBe('high');
+    expect(output.actions[2]?.type === 'query' && output.actions[2].priority).toBe('high');
   });
 });
 

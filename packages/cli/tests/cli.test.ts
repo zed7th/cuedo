@@ -15,6 +15,7 @@ import type {
   UndoResponse,
 } from '@cuedo/shared';
 import { maskToken, resolveConfig } from '../src/config.ts';
+import { formatPriorityBadge, setFormatEnv } from '../src/format.ts';
 import { runCli } from '../src/program.ts';
 
 /** 构造模拟 Actor 摘要 */
@@ -574,6 +575,10 @@ beforeAll(() => {
           }
 
           const diff: Record<string, { from: unknown; to: unknown }> = {};
+          if (typeof body.priority === 'string' && body.priority !== item.priority) {
+            diff.priority = { from: item.priority, to: body.priority };
+            item.priority = body.priority as ItemWithRelations['priority'];
+          }
           if (typeof body.status === 'string' && body.status !== item.status) {
             diff.status = { from: item.status, to: body.status };
             item.status = body.status as ItemWithRelations['status'];
@@ -860,6 +865,75 @@ describe('核心 CLI 命令与 --json 输出', () => {
     expect(JSON.parse(undoRes.stdout).reverted_event_id).toBe('ev_test_9');
   });
 
+  test('四级优先级徽章格式化（P0 红 / P1 黄 / P2 默认 / P3 灰）与 --priority high 建单/更新/筛选', async () => {
+    // 1. 彩色与无色模式下的 P0/P1/P2/P3 徽章输出
+    setFormatEnv({ FORCE_COLOR: '1' });
+    try {
+      expect(formatPriorityBadge('urgent')).toBe('\x1b[31m\x1b[1m[P0]\x1b[0m\x1b[0m');
+      expect(formatPriorityBadge('high')).toBe('\x1b[33m\x1b[1m[P1]\x1b[0m\x1b[0m');
+      expect(formatPriorityBadge('normal')).toBe('[P2]');
+      expect(formatPriorityBadge('low')).toBe('\x1b[2m[P3]\x1b[0m');
+    } finally {
+      setFormatEnv({ NO_COLOR: '1' });
+    }
+    expect(formatPriorityBadge('urgent')).toBe('[P0]');
+    expect(formatPriorityBadge('high')).toBe('[P1]');
+    expect(formatPriorityBadge('normal')).toBe('[P2]');
+    expect(formatPriorityBadge('low')).toBe('[P3]');
+
+    // 2. create --priority high
+    const createHigh = await execCli([
+      'create',
+      '优化看板拖拽帧率',
+      '--priority',
+      'high',
+      '--json',
+    ]);
+    expect(createHigh.code).toBe(0);
+    const createdHigh = JSON.parse(createHigh.stdout) as { item: ItemWithRelations };
+    expect(createdHigh.item.priority).toBe('high');
+
+    // 3. update --priority high（将 #2 从 normal 升级为 high）
+    const updateHigh = await execCli([
+      'update',
+      '2',
+      '--version',
+      '2',
+      '--priority',
+      'high',
+      '--json',
+    ]);
+    expect(updateHigh.code).toBe(0);
+    const updatedHigh = JSON.parse(updateHigh.stdout) as {
+      item: ItemWithRelations;
+      diff: Record<string, { from: unknown; to: unknown }>;
+    };
+    expect(updatedHigh.item.priority).toBe('high');
+    expect(updatedHigh.diff.priority).toEqual({ from: 'normal', to: 'high' });
+
+    // 4. ls --priority high 筛选与人类可读输出展示 [P1] 徽章
+    const lsHighJson = await execCli(['ls', '--priority', 'high', '--json']);
+    expect(lsHighJson.code).toBe(0);
+    const parsedLs = JSON.parse(lsHighJson.stdout) as { items: ItemWithRelations[]; total: number };
+    expect(parsedLs.total).toBe(2);
+    expect(parsedLs.items.every((i) => i.priority === 'high')).toBe(true);
+
+    const lsHuman = await execCli(['ls']);
+    expect(lsHuman.code).toBe(0);
+    expect(lsHuman.stdout).toContain('[P0]');
+    expect(lsHuman.stdout).toContain('[P1]');
+
+    // 5. ops 空间包含 low 优先级任务，列表人类输出展示 [P3]
+    const lsOpsHuman = await execCli(['ls', '-s', 'ops']);
+    expect(lsOpsHuman.code).toBe(0);
+    expect(lsOpsHuman.stdout).toContain('[P3]');
+
+    // 6. 非法优先级参数给出 4 级可选值提示
+    const badPrio = await execCli(['ls', '--priority', 'critical']);
+    expect(badPrio.code).toBe(1);
+    expect(badPrio.stderr).toContain('urgent | high | normal | low');
+  });
+
   test('遇 409 VERSION_CONFLICT 清晰展示最新版本、Diff 与最新活快照', async () => {
     // 人类模式：携带过期版本 v1（最新为 v3）
     const conflictHuman = await execCli([
@@ -1042,13 +1116,13 @@ describe('cuedo mcp serve 本地 stdio MCP 代理端到端验证', () => {
       expect(gotPayload.item.version).toBe(3);
       expect(gotPayload.attachments).toHaveLength(1);
 
-      // 4. create_task + update_task + cue_task 正常闭环
+      // 4. create_task + update_task + cue_task 正常闭环（含 high 优先级创建与跨空间排序验证）
       const created = await mcpClient.callTool({
         name: 'create_task',
         arguments: {
           space: 'inbox',
-          title: 'MCP 新建任务',
-          priority: 'normal',
+          title: 'MCP 新建高优任务',
+          priority: 'high',
           assignee: '@cc',
         },
       });
@@ -1056,6 +1130,22 @@ describe('cuedo mcp serve 本地 stdio MCP 代理端到端验证', () => {
         (created.content as Array<{ type: string; text: string }>)[0]!.text,
       ) as { item: ItemWithRelations };
       expect(createdPayload.item.seq).toBe(3);
+      expect(createdPayload.item.priority).toBe('high');
+
+      // 跨空间 list_tasks 应按 urgent (inbox#1) -> high (inbox#3) -> normal (inbox#2) -> low (ops#1) 排序
+      const listSorted = await mcpClient.callTool({
+        name: 'list_tasks',
+        arguments: {},
+      });
+      const listSortedPayload = JSON.parse(
+        (listSorted.content as Array<{ type: string; text: string }>)[0]!.text,
+      ) as { items: Array<{ space_slug: string; seq: number; priority: string }> };
+      expect(listSortedPayload.items.map((i) => i.priority)).toEqual([
+        'urgent',
+        'high',
+        'normal',
+        'low',
+      ]);
 
       const cued = await mcpClient.callTool({
         name: 'cue_task',

@@ -108,7 +108,7 @@ export const items = sqliteTable(
     })
       .notNull()
       .default('todo'),
-    priority: text('priority', { enum: ['urgent', 'normal', 'low'] })
+    priority: text('priority', { enum: ['urgent', 'high', 'normal', 'low'] })
       .notNull()
       .default('normal'),
     tags: text('tags').notNull().default('[]'),

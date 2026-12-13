@@ -536,6 +536,45 @@ describe('BlobStore 附件存储、MCP Streamable HTTP 与静态 SPA 托管', ()
       });
       expect(created.isError).not.toBe(true);
 
+      // 验证 MCP create_task 与 update_task / list_tasks 完整支持 'high'（P1）优先级
+      const createdHigh = await client.callTool({
+        name: 'create_task',
+        arguments: { title: 'MCP P1 高优验证任务', priority: 'high' },
+      });
+      expect(createdHigh.isError).not.toBe(true);
+      const createdHighJson = JSON.parse(
+        (createdHigh.content as Array<{ type: string; text: string }>)[0]!.text,
+      ) as { item: { seq: number; priority: string; version: number } };
+      expect(createdHighJson.item.priority).toBe('high');
+
+      // 将第一条 normal 任务通过 MCP update_task 升级为 high
+      const upgraded = await client.callTool({
+        name: 'update_task',
+        arguments: {
+          seq: 1,
+          expected_version: 1,
+          priority: 'high',
+        },
+      });
+      expect(upgraded.isError).not.toBe(true);
+      const upgradedJson = JSON.parse(
+        (upgraded.content as Array<{ type: string; text: string }>)[0]!.text,
+      ) as { item: { priority: string }; diff: Record<string, { from: unknown; to: unknown }> };
+      expect(upgradedJson.item.priority).toBe('high');
+      expect(upgradedJson.diff.priority).toEqual({ from: 'normal', to: 'high' });
+
+      // 验证 MCP list_tasks 支持按 priority: 'high' 精确筛选
+      const listedHigh = await client.callTool({
+        name: 'list_tasks',
+        arguments: { priority: 'high' },
+      });
+      expect(listedHigh.isError).not.toBe(true);
+      const listedHighJson = JSON.parse(
+        (listedHigh.content as Array<{ type: string; text: string }>)[0]!.text,
+      ) as { items: Array<{ priority: string }>; total: number };
+      expect(listedHighJson.total).toBe(2);
+      expect(listedHighJson.items.every((it) => it.priority === 'high')).toBe(true);
+
       const resources = await client.listResources();
       expect(resources.resources.some((r) => r.uri === 'cuedo://spaces/inbox/active')).toBe(
         true,

@@ -108,7 +108,7 @@ cuedo/
 | `seq` | `INTEGER` | NOT NULL, `UNIQUE(space_id, seq)` | 空间内递增短号（`#1`, `#2`...） |
 | `title` | `TEXT` | NOT NULL | 一句话标题（≤ 200 字符） |
 | `status` | `TEXT` | NOT NULL DEFAULT `'todo'` | `'todo' \| 'doing' \| 'cue' \| 'done' \| 'canceled'` |
-| `priority` | `TEXT` | NOT NULL DEFAULT `'normal'` | `'urgent' \| 'normal' \| 'low'` |
+| `priority` | `TEXT` | NOT NULL DEFAULT `'normal'` | `'urgent' \| 'high' \| 'normal' \| 'low'`（对应研发 4 级：P0 紧急 / P1 高 / P2 中 / P3 低） |
 | `tags` | `TEXT` | NOT NULL DEFAULT `'[]'` | JSON `string[]`（规范化小写去重） |
 | `creator_id` | `TEXT` | FK -> `actors.id`, NOT NULL | 创建者 |
 | `assignee_id` | `TEXT` | FK -> `actors.id`, NULL | 责任人（始终代表“谁负责干这活”） |
@@ -306,7 +306,7 @@ cuedo/
 ### 4.2 全局 `⚡ Cue 我的` 聚合
 | 方法与路径 | 鉴权 | 说明 |
 | :--- | :--- | :--- |
-| `GET /api/v1/me/cue` | 需鉴权 | 跨 `effectiveSpaceIds` 返回 `{ cue_items, doing_items }`（按优先级 urgent > normal > low 与 `updated_at DESC` 排序，每条附带 `space_slug` / `space_name`） |
+| `GET /api/v1/me/cue` | 需鉴权 | 跨 `effectiveSpaceIds` 返回 `{ cue_items, doing_items }`（按优先级 `urgent` (P0) > `high` (P1) > `normal` (P2) > `low` (P3) 与 `updated_at DESC` 排序，每条附带 `space_slug` / `space_name`） |
 
 ### 4.3 空间、成员与免 SMTP 邀请
 | 方法与路径 | 鉴权与权限 | 说明 |
@@ -538,7 +538,7 @@ cuedo undo [seq]
 
 # 确定性读写原语（与 MCP 能力 1:1 对等）
 cuedo get <seq> [--json]
-cuedo create <title> [--body ...] [--note ...] [--priority urgent|normal|low] [--tag ...] [--assignee handle] [--status ...] [--json]
+cuedo create <title> [--body ...] [--note ...] [--priority urgent|high|normal|low] [--tag ...] [--assignee handle] [--status ...] [--json]
 cuedo update <seq> --version <n> [--status ...] [--claim] [--assignee ...] [--progress ...] [--add-note ...] [--add-link kind:uri] [--json]
 cuedo cue-task <seq> --version <n> --progress "..." [--cue-to handle] [--add-link kind:uri] [--json]
 cuedo done <seq> --version <n> [--progress ...] [--add-link kind:uri] [--json]

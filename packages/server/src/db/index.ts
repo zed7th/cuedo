@@ -203,7 +203,7 @@ CREATE TABLE IF NOT EXISTS items (
   seq INTEGER NOT NULL,
   title TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'doing', 'cue', 'done', 'canceled')),
-  priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent', 'normal', 'low')),
+  priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent', 'high', 'normal', 'low')),
   tags TEXT NOT NULL DEFAULT '[]',
   creator_id TEXT NOT NULL REFERENCES actors(id),
   assignee_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
@@ -327,7 +327,78 @@ CREATE TABLE IF NOT EXISTS app_settings (
 `;
 
 /**
- * 打开 SQLite 连接、启用 WAL / 外键 / 锁等待并自动执行幂等 DDL 建表
+ * 幂等平滑迁移历史数据库的 items.priority CHECK 约束（3 档 -> 4 档：新增 'high'）。
+ * 严格遵循 SQLite 官方无损重建表流程，零破坏保留全部历史任务及 events / attachments / external_links 外键引用。
+ */
+function migrateItemsPriorityConstraint(sqlite: Database): void {
+  const rows = sqlite
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'items'",
+    )
+    .all() as Array<{ sql?: string | null }>;
+  const tableSql = rows[0]?.sql ?? '';
+  // 新建库或已完成迁移的库 DDL 已包含 'high'，直接跳过
+  if (!tableSql || /priority\s+TEXT[\s\S]*?'high'/i.test(tableSql)) {
+    return;
+  }
+
+  // SQLite 要求在事务外临时关闭外键检查后再执行无损重建表迁移
+  sqlite.exec('PRAGMA foreign_keys = OFF;');
+  try {
+    sqlite.exec(`
+      BEGIN IMMEDIATE;
+      DROP TABLE IF EXISTS items__priority_v2;
+      CREATE TABLE items__priority_v2 (
+        id TEXT PRIMARY KEY,
+        space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+        seq INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'doing', 'cue', 'done', 'canceled')),
+        priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent', 'high', 'normal', 'low')),
+        tags TEXT NOT NULL DEFAULT '[]',
+        creator_id TEXT NOT NULL REFERENCES actors(id),
+        assignee_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
+        cue_to_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
+        parent_seq INTEGER,
+        snapshot TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        due_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        completed_at TEXT
+      );
+      INSERT INTO items__priority_v2 (
+        id, space_id, seq, title, status, priority, tags,
+        creator_id, assignee_id, cue_to_id, parent_seq,
+        snapshot, version, due_at, created_at, updated_at, completed_at
+      )
+      SELECT
+        id, space_id, seq, title, status, priority, tags,
+        creator_id, assignee_id, cue_to_id, parent_seq,
+        snapshot, version, due_at, created_at, updated_at, completed_at
+      FROM items;
+      DROP TABLE items;
+      ALTER TABLE items__priority_v2 RENAME TO items;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_items_space_seq ON items(space_id, seq);
+      CREATE INDEX IF NOT EXISTS idx_items_space_status ON items(space_id, status);
+      CREATE INDEX IF NOT EXISTS idx_items_cue_lookup ON items(status, cue_to_id);
+      CREATE INDEX IF NOT EXISTS idx_items_assignee_status ON items(assignee_id, status);
+      COMMIT;
+    `);
+  } catch (err) {
+    try {
+      sqlite.exec('ROLLBACK;');
+    } catch {
+      // 忽略回滚二次异常
+    }
+    throw err;
+  } finally {
+    sqlite.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
+/**
+ * 打开 SQLite 连接、启用 WAL / 外键 / 锁等待并自动执行幂等 DDL 建表与平滑迁移
  */
 export function createDatabase(dbPath: string): { sqlite: Database; db: AppDb } {
   if (dbPath !== ':memory:') {
@@ -372,6 +443,8 @@ export function createDatabase(dbPath: string): { sqlite: Database; db: AppDb } 
 
   // 幂等建表与索引初始化
   sqlite.exec(INIT_SQL);
+  // 历史库平滑升级（3 档优先级 CHECK 约束 -> 4 档）
+  migrateItemsPriorityConstraint(sqlite);
 
   const db = createDrizzleInstance(sqlite);
   return { sqlite, db };

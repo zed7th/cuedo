@@ -1,9 +1,12 @@
 import {
   ITEM_LINK_KINDS,
+  ITEM_PRIORITY_META,
   MAX_TAG_LENGTH,
   MAX_TAGS_COUNT,
+  PRIORITY_WEIGHT,
   type ItemLinkKind,
   type ItemPriority,
+  type ItemPriorityMeta,
   type ItemStatus,
 } from './constants.ts';
 import type { Attachment, ItemLink, ItemSnapshot } from './schemas/domain.ts';
@@ -96,6 +99,16 @@ export function isItemCuedTo(
   actorId: string,
 ): boolean {
   return resolveEffectiveCueTargetId(item) === actorId;
+}
+
+/** 获取任务优先级的自解释元数据（代号、中文标签、权重与说明） */
+export function getPriorityMeta(priority: ItemPriority): ItemPriorityMeta {
+  return ITEM_PRIORITY_META[priority];
+}
+
+/** 比较两个任务优先级的排序权重（负数表示 a 优先级高于 b） */
+export function comparePriority(a: ItemPriority, b: ItemPriority): number {
+  return PRIORITY_WEIGHT[a] - PRIORITY_WEIGHT[b];
 }
 
 /** 判断任务是否处于终态（done / canceled） */
