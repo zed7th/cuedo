@@ -7,8 +7,11 @@ import {
 } from '@cuedo/shared';
 import {
   Bot,
+  Check,
+  ChevronDown,
   Columns3,
   Hash,
+  Layers,
   ListFilter,
   ListTodo,
   Lock,
@@ -23,12 +26,55 @@ import { cn } from '@/lib/utils.ts';
 import { Button } from '../ui/button.tsx';
 import { CustomCheckbox } from '../ui/CustomCheckbox.tsx';
 import { CustomSelect, type SelectOption } from '../ui/CustomSelect.tsx';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu.tsx';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover.tsx';
+import { PriorityIcon } from '../ui/PriorityBadge.tsx';
 import { Separator } from '../ui/separator.tsx';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip.tsx';
 
 export type SpaceViewMode = 'list' | 'board';
+
+/** 列表视图 4 种分组模式 */
+export type ListGroupBy = 'status' | 'priority' | 'assignee' | 'none';
+
+export const LIST_GROUP_OPTIONS: ReadonlyArray<{
+  value: ListGroupBy;
+  buttonLabel: string;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: 'status',
+    buttonLabel: '分组: 状态',
+    label: '按状态',
+    hint: '待接球 / 进行中 / 待办 / 已完成',
+  },
+  {
+    value: 'priority',
+    buttonLabel: '分组: 分级',
+    label: '按分级',
+    hint: 'P0 紧急 → P3 低（周会排期）',
+  },
+  {
+    value: 'assignee',
+    buttonLabel: '分组: 负责人',
+    label: '按负责人',
+    hint: '按成员 / Agent 与未指派分组',
+  },
+  {
+    value: 'none',
+    buttonLabel: '平铺',
+    label: '平铺',
+    hint: '不分组，配合列头自由排序',
+  },
+];
 
 export interface SpaceFilters {
   keyword: string;
@@ -51,9 +97,11 @@ interface SpaceHeaderProps {
   members: SpaceMember[];
   availableTags: string[];
   viewMode: SpaceViewMode;
+  listGroupBy: ListGroupBy;
   filters: SpaceFilters;
   totalCount: number;
   onChangeViewMode: (mode: SpaceViewMode) => void;
+  onChangeListGroupBy: (mode: ListGroupBy) => void;
   onChangeFilters: (next: SpaceFilters) => void;
   onOpenSpaceSettings: () => void;
   onOpenMobileSidebar: () => void;
@@ -70,9 +118,11 @@ export function SpaceHeader({
   members,
   availableTags,
   viewMode,
+  listGroupBy,
   filters,
   totalCount,
   onChangeViewMode,
+  onChangeListGroupBy,
   onChangeFilters,
   onOpenSpaceSettings,
   onOpenMobileSidebar,
@@ -122,26 +172,26 @@ export function SpaceHeader({
 
   const priorityOptions: SelectOption<ItemPriority | ''>[] = useMemo(
     () => [
-      { value: '', label: '全部优先级' },
+      { value: '', label: '全部分级' },
       ...ITEM_PRIORITIES.map((p) => ({
         value: p,
-        label: PRIORITY_META[p].label,
-        icon: (
-          <span
-            className="size-1.5 rounded-full"
-            style={{
-              backgroundColor:
-                p === 'urgent'
-                  ? 'var(--urgent-color)'
-                  : p === 'low'
-                    ? 'var(--text-muted)'
-                    : 'var(--text-secondary)',
-            }}
-          />
-        ),
+        label: PRIORITY_META[p].shortLabel,
+        sublabel: PRIORITY_META[p].hint,
+        icon: <PriorityIcon priority={p} size={13} />,
       })),
     ],
     [],
+  );
+
+  const activeGroupOption = useMemo(
+    () =>
+      LIST_GROUP_OPTIONS.find((opt) => opt.value === listGroupBy) ?? {
+        value: 'status' as const,
+        buttonLabel: '分组: 状态',
+        label: '按状态',
+        hint: '待接球 / 进行中 / 待办 / 已完成',
+      },
+    [listGroupBy],
   );
 
   const tagOptions: SelectOption<string>[] = useMemo(
@@ -251,6 +301,51 @@ export function SpaceHeader({
             </Tooltip>
           )}
 
+          {/* 列表视图专属：自解释分组切换下拉（位于「筛选」左侧） */}
+          {viewMode === 'list' && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant={listGroupBy !== 'status' ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="gap-1.5 px-2 text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
+                  aria-label={`切换列表分组方式，当前：${activeGroupOption.buttonLabel}`}
+                >
+                  <Layers size={13} strokeWidth={1.85} />
+                  <span className="hidden sm:inline">{activeGroupOption.buttonLabel}</span>
+                  <ChevronDown size={11.5} className="opacity-60" />
+                </Button>
+              </DropdownMenuTrigger>
+
+              <DropdownMenuContent align="end" className="w-[228px]">
+                <DropdownMenuLabel>列表分组方式</DropdownMenuLabel>
+                {LIST_GROUP_OPTIONS.map((opt) => {
+                  const active = opt.value === listGroupBy;
+                  return (
+                    <DropdownMenuItem
+                      key={opt.value}
+                      onSelect={() => onChangeListGroupBy(opt.value)}
+                      className={cn(
+                        'py-1.5 items-center',
+                        active && 'bg-[var(--bg-hover)] text-[var(--text-primary)]',
+                      )}
+                    >
+                      <span className="flex flex-col min-w-0">
+                        <span className="text-[12px] font-medium text-[var(--text-primary)] leading-tight">
+                          {opt.label}
+                        </span>
+                        <span className="text-[11px] text-[var(--text-muted)] leading-snug mt-0.5">
+                          {opt.hint}
+                        </span>
+                      </span>
+                      {active && <Check size={13} className="shrink-0 text-[var(--text-primary)]" />}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
           {/* shadcn Popover 筛选浮层 */}
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <PopoverTrigger asChild>
@@ -301,12 +396,13 @@ export function SpaceHeader({
                 </div>
 
                 <div>
-                  <div className="text-[11px] mb-1 text-[var(--text-muted)]">优先级</div>
+                  <div className="text-[11px] mb-1 text-[var(--text-muted)]">问题分级</div>
                   <CustomSelect
                     value={filters.priority}
                     options={priorityOptions}
                     onChange={(val) => onChangeFilters({ ...filters, priority: val })}
-                    ariaLabel="按优先级筛选"
+                    minMenuWidth={240}
+                    ariaLabel="按问题分级筛选"
                   />
                 </div>
 
@@ -391,7 +487,7 @@ export function SpaceHeader({
           )}
           {filters.priority && (
             <FilterPill
-              label={`优先级：${PRIORITY_META[filters.priority].label}`}
+              label={`分级：${PRIORITY_META[filters.priority].shortLabel}`}
               onRemove={() => onChangeFilters({ ...filters, priority: '' })}
             />
           )}

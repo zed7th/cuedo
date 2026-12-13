@@ -107,9 +107,29 @@
   --canceled-color: #8d95a5;
   --canceled-bg: rgba(141, 149, 165, 0.09);
 
-  --urgent-color: #c81e1e;
-  --urgent-bg: rgba(220, 38, 38, 0.065);
-  --urgent-border: rgba(220, 38, 38, 0.18);
+  --urgent-color: #dc2626;
+  --urgent-bg: rgba(220, 38, 38, 0.068);
+  --urgent-border: rgba(220, 38, 38, 0.2);
+
+  /* === 四级问题分级语义色（P0 紧急 / P1 高 / P2 中 / P3 低） === */
+  --priority-urgent-color: #dc2626;
+  --priority-urgent-bg: rgba(220, 38, 38, 0.068);
+  --priority-urgent-border: rgba(220, 38, 38, 0.2);
+
+  --priority-high-color: #ea580c;
+  --priority-high-bg: rgba(234, 88, 12, 0.072);
+  --priority-high-border: rgba(234, 88, 12, 0.21);
+
+  --priority-normal-color: #64748b;
+  --priority-normal-bg: rgba(100, 116, 139, 0.07);
+  --priority-normal-border: rgba(100, 116, 139, 0.17);
+
+  --priority-low-color: #94a3b8;
+  --priority-low-bg: rgba(148, 163, 184, 0.075);
+  --priority-low-border: rgba(148, 163, 184, 0.17);
+
+  --priority-bar-muted: rgba(100, 116, 139, 0.24);
+  --priority-bar-faint: rgba(148, 163, 184, 0.22);
 
   --danger-color: #c81e1e;
   --danger-bg: rgba(220, 38, 38, 0.065);
@@ -222,6 +242,26 @@
   --urgent-color: #f87171;
   --urgent-bg: rgba(248, 113, 113, 0.11);
   --urgent-border: rgba(248, 113, 113, 0.25);
+
+  /* === 四级问题分级语义色（P0 紧急 / P1 高 / P2 中 / P3 低） === */
+  --priority-urgent-color: #f87171;
+  --priority-urgent-bg: rgba(248, 113, 113, 0.12);
+  --priority-urgent-border: rgba(248, 113, 113, 0.26);
+
+  --priority-high-color: #fb923c;
+  --priority-high-bg: rgba(251, 146, 60, 0.12);
+  --priority-high-border: rgba(251, 146, 60, 0.26);
+
+  --priority-normal-color: #94a3b8;
+  --priority-normal-bg: rgba(148, 163, 184, 0.11);
+  --priority-normal-border: rgba(148, 163, 184, 0.22);
+
+  --priority-low-color: #64748b;
+  --priority-low-bg: rgba(100, 116, 139, 0.12);
+  --priority-low-border: rgba(100, 116, 139, 0.22);
+
+  --priority-bar-muted: rgba(148, 163, 184, 0.26);
+  --priority-bar-faint: rgba(100, 116, 139, 0.28);
 
   --danger-color: #f87171;
   --danger-bg: rgba(248, 113, 113, 0.11);

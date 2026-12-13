@@ -1,18 +1,25 @@
-import type {
-  ActorSummary,
-  EventSource,
-  EventType,
-  ItemLinkKind,
-  ItemPriority,
-  ItemStatus,
+import {
+  ITEM_PRIORITY_META,
+  PRIORITY_WEIGHT,
+  type ActorSummary,
+  type EventSource,
+  type EventType,
+  type ItemLinkKind,
+  type ItemPriority,
+  type ItemPriorityCode,
+  type ItemStatus,
 } from '@cuedo/shared';
 
-/** 状态显示文案 */
+export { ITEM_PRIORITY_META, PRIORITY_WEIGHT };
+
+/** 状态显示文案（同时提供英文短名与自解释中文标签） */
 export const STATUS_META: Record<
   ItemStatus,
   {
     label: string;
     shortLabel: string;
+    cnLabel: string;
+    groupLabel: string;
     color: string;
     bg: string;
     border: string;
@@ -21,6 +28,8 @@ export const STATUS_META: Record<
   todo: {
     label: 'Todo',
     shortLabel: 'Todo',
+    cnLabel: '待办',
+    groupLabel: 'Todo 待办',
     color: 'var(--todo-color)',
     bg: 'var(--todo-bg)',
     border: 'var(--todo-border)',
@@ -28,6 +37,8 @@ export const STATUS_META: Record<
   doing: {
     label: 'Doing',
     shortLabel: 'Doing',
+    cnLabel: '进行中',
+    groupLabel: 'Doing 进行中',
     color: 'var(--doing-color)',
     bg: 'var(--doing-bg)',
     border: 'var(--doing-border)',
@@ -35,6 +46,8 @@ export const STATUS_META: Record<
   cue: {
     label: 'Cue',
     shortLabel: 'Cue',
+    cnLabel: '待接球',
+    groupLabel: 'Cue 待接球',
     color: 'var(--cue-color)',
     bg: 'var(--cue-bg)',
     border: 'var(--cue-border)',
@@ -42,6 +55,8 @@ export const STATUS_META: Record<
   done: {
     label: 'Done',
     shortLabel: 'Done',
+    cnLabel: '已完成',
+    groupLabel: 'Done 已完成',
     color: 'var(--done-color)',
     bg: 'var(--done-bg)',
     border: 'var(--done-border)',
@@ -49,34 +64,67 @@ export const STATUS_META: Record<
   canceled: {
     label: '已取消',
     shortLabel: '已取消',
+    cnLabel: '已取消',
+    groupLabel: '已取消归档',
     color: 'var(--canceled-color)',
     bg: 'var(--canceled-bg)',
     border: 'var(--border-default)',
   },
 };
 
-/** 优先级显示文案 */
-export const PRIORITY_META: Record<
-  ItemPriority,
-  { label: string; color: string; bg: string; border: string }
-> = {
+/** 四级问题分级前端展示元数据（直接基于 @cuedo/shared ITEM_PRIORITY_META 扩展视觉语义） */
+export interface PriorityDisplayMeta {
+  code: ItemPriorityCode;
+  label: string;
+  shortLabel: string;
+  groupTitle: string;
+  /** 极简一行中文释义（用于下拉选项与分组头） */
+  hint: string;
+  /** Hover Tooltip 完整自解释文案 */
+  tooltip: string;
+  description: string;
+  weight: number;
+  color: string;
+  bg: string;
+  border: string;
+}
+
+export const PRIORITY_META: Record<ItemPriority, PriorityDisplayMeta> = {
   urgent: {
-    label: '紧急',
-    color: 'var(--urgent-color)',
-    bg: 'var(--urgent-bg)',
-    border: 'var(--urgent-border)',
+    ...ITEM_PRIORITY_META.urgent,
+    groupTitle: 'P0 · 紧急',
+    hint: '线上故障或阻断',
+    tooltip: 'P0 紧急 · 线上故障或关键阻塞',
+    color: 'var(--priority-urgent-color)',
+    bg: 'var(--priority-urgent-bg)',
+    border: 'var(--priority-urgent-border)',
+  },
+  high: {
+    ...ITEM_PRIORITY_META.high,
+    groupTitle: 'P1 · 高',
+    hint: '核心高优推进',
+    tooltip: 'P1 高 · 核心高优推进事项',
+    color: 'var(--priority-high-color)',
+    bg: 'var(--priority-high-bg)',
+    border: 'var(--priority-high-border)',
   },
   normal: {
-    label: '普通',
-    color: 'var(--text-secondary)',
-    bg: 'var(--bg-subtle)',
-    border: 'var(--border-default)',
+    ...ITEM_PRIORITY_META.normal,
+    groupTitle: 'P2 · 中',
+    hint: '常规迭代排期',
+    tooltip: 'P2 中 · 常规迭代排期（默认）',
+    color: 'var(--priority-normal-color)',
+    bg: 'var(--priority-normal-bg)',
+    border: 'var(--priority-normal-border)',
   },
   low: {
-    label: '低',
-    color: 'var(--text-muted)',
-    bg: 'var(--bg-subtle)',
-    border: 'var(--border-subtle)',
+    ...ITEM_PRIORITY_META.low,
+    groupTitle: 'P3 · 低',
+    hint: '低优延后处理',
+    tooltip: 'P3 低 · 低优延后处理事项',
+    color: 'var(--priority-low-color)',
+    bg: 'var(--priority-low-bg)',
+    border: 'var(--priority-low-border)',
   },
 };
 
@@ -113,7 +161,7 @@ export const LINK_KIND_LABEL: Record<ItemLinkKind, string> = {
 export const DIFF_FIELD_LABEL: Record<string, string> = {
   title: '标题',
   status: '状态',
-  priority: '优先级',
+  priority: '问题分级',
   tags: '标签',
   assignee_id: '负责人',
   cue_to_id: '呼叫对象',

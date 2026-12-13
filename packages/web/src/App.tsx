@@ -4,11 +4,13 @@ import {
   type BoardColumn,
   type CommandResponse,
   type CueSummary,
+  type ItemPriority,
   type ItemStatus,
   type ItemWithRelations,
   type SpaceMember,
   type SpaceSummary,
   type SseEvent,
+  type UpdateItemRequest,
 } from '@cuedo/shared';
 import { Loader2, RefreshCw, Zap } from 'lucide-react';
 import { InvitePage } from './components/auth/InvitePage.tsx';
@@ -25,6 +27,7 @@ import { KanbanBoardView } from './components/space/KanbanBoardView.tsx';
 import {
   EMPTY_FILTERS,
   SpaceHeader,
+  type ListGroupBy,
   type SpaceFilters,
   type SpaceViewMode,
 } from './components/space/SpaceHeader.tsx';
@@ -40,6 +43,7 @@ import { useTheme } from './lib/theme.ts';
 type BootState = 'loading' | 'needs_setup' | 'unauthenticated' | 'ready' | 'error';
 
 const VIEW_MODE_KEY = 'cuedo.space_view_mode';
+const LIST_GROUP_BY_KEY = 'cuedo.space_list_group_by';
 
 function getInitialViewMode(): SpaceViewMode {
   try {
@@ -49,6 +53,18 @@ function getInitialViewMode(): SpaceViewMode {
     // 忽略存储异常
   }
   return 'list';
+}
+
+function getInitialListGroupBy(): ListGroupBy {
+  try {
+    const saved = localStorage.getItem(LIST_GROUP_BY_KEY);
+    if (saved === 'status' || saved === 'priority' || saved === 'assignee' || saved === 'none') {
+      return saved;
+    }
+  } catch {
+    // 忽略存储异常
+  }
+  return 'status';
 }
 
 export function App() {
@@ -75,6 +91,7 @@ export function App() {
   const [spaceLoading, setSpaceLoading] = useState(false);
   const [filters, setFilters] = useState<SpaceFilters>(EMPTY_FILTERS);
   const [viewMode, setViewMode] = useState<SpaceViewMode>(getInitialViewMode);
+  const [listGroupBy, setListGroupBy] = useState<ListGroupBy>(getInitialListGroupBy);
 
   // 右侧活快照抽屉状态（同时支持在 /cue 与 /spaces/:slug 中滑出）
   const [drawerTarget, setDrawerTarget] = useState<{ spaceKey: string; seq: number } | null>(null);
@@ -302,7 +319,7 @@ export function App() {
     };
   }, [bootState, refreshMe, loadGlobalCue, loadCurrentSpaceData]);
 
-  // 持久化视图偏好
+  // 持久化视图偏好与列表分组方式
   const handleChangeViewMode = (mode: SpaceViewMode) => {
     setViewMode(mode);
     try {
@@ -312,20 +329,34 @@ export function App() {
     }
   };
 
-  /** Space 内乐观更新任务状态（用于 Todo 勾选 / 状态小圆点快切 / 4 列看板拖拽） */
-  const handleOptimisticStatusChange = async (item: ItemWithRelations, nextStatus: ItemStatus) => {
-    if (!currentSpaceSlug || item.status === nextStatus) return;
+  const handleChangeListGroupBy = (mode: ListGroupBy) => {
+    setListGroupBy(mode);
+    try {
+      localStorage.setItem(LIST_GROUP_BY_KEY, mode);
+    } catch {
+      // 忽略
+    }
+  };
+
+  /** Space 内通用乐观更新（用于表格行内 1 秒直改分级/状态/负责人与看板拖拽，失败/409 自动回滚或同步） */
+  const handleOptimisticItemPatch = async (
+    item: ItemWithRelations,
+    payload: Omit<UpdateItemRequest, 'expected_version'>,
+    optimisticPatch: Partial<ItemWithRelations>,
+    errorFallback: string,
+  ) => {
+    if (!currentSpaceSlug) return;
     const prevSnapshot = spaceItems;
 
     // 乐观更新本地视图
     setSpaceItems((prev) =>
-      prev.map((it) => (it.id === item.id ? { ...it, status: nextStatus } : it)),
+      prev.map((it) => (it.id === item.id ? { ...it, ...optimisticPatch } : it)),
     );
 
     try {
       const res = await api.updateItem(currentSpaceSlug, item.seq, {
         expected_version: item.version,
-        status: nextStatus,
+        ...payload,
       });
       setSpaceItems((prev) => prev.map((it) => (it.id === item.id ? res.item : it)));
       if (drawerTarget && drawerTarget.seq === item.seq) {
@@ -338,11 +369,55 @@ export function App() {
         setSpaceItems((prev) => prev.map((it) => (it.id === item.id ? latest : it)));
         notify('info', '任务版本已变更，已同步最新状态');
       } else {
-        // 失败回滚
+        // 失败完整回滚
         setSpaceItems(prevSnapshot);
-        notify('error', err instanceof ApiClientError ? err.message : '更新状态失败，已回滚');
+        notify('error', err instanceof ApiClientError ? err.message : errorFallback);
       }
     }
+  };
+
+  /** Space 内乐观更新任务状态（用于行内状态微胶囊快切 / Cue 通过 / 4 列看板拖拽） */
+  const handleOptimisticStatusChange = async (item: ItemWithRelations, nextStatus: ItemStatus) => {
+    if (item.status === nextStatus) return;
+    await handleOptimisticItemPatch(
+      item,
+      { status: nextStatus },
+      { status: nextStatus },
+      '更新状态失败，已回滚',
+    );
+  };
+
+  /** Space 内乐观更新问题分级（用于表格行内 P0~P3 快选） */
+  const handleOptimisticPriorityChange = async (
+    item: ItemWithRelations,
+    nextPriority: ItemPriority,
+  ) => {
+    if (item.priority === nextPriority) return;
+    await handleOptimisticItemPatch(
+      item,
+      { priority: nextPriority },
+      { priority: nextPriority },
+      '更新问题分级失败，已回滚',
+    );
+  };
+
+  /** Space 内乐观更新负责人（用于表格行内 1 秒指派或取消指派） */
+  const handleOptimisticAssigneeChange = async (
+    item: ItemWithRelations,
+    nextAssigneeId: string | null,
+  ) => {
+    if ((item.assignee_id ?? null) === nextAssigneeId) return;
+    const nextAssignee = nextAssigneeId
+      ? (spaceMembers.find((m) => m.actor_id === nextAssigneeId)?.actor ??
+        actorMap.get(nextAssigneeId) ??
+        null)
+      : null;
+    await handleOptimisticItemPatch(
+      item,
+      { assignee_id: nextAssigneeId },
+      { assignee_id: nextAssigneeId, assignee: nextAssignee },
+      '更新负责人失败，已回滚',
+    );
   };
 
   /** 全局 ⚡ Cue 我的页面快捷流转（通过 Done / 退回 Todo） */
@@ -596,15 +671,17 @@ export function App() {
                 members={spaceMembers}
                 availableTags={availableTags}
                 viewMode={viewMode}
+                listGroupBy={listGroupBy}
                 filters={filters}
                 totalCount={spaceTotal}
                 onChangeViewMode={handleChangeViewMode}
+                onChangeListGroupBy={handleChangeListGroupBy}
                 onChangeFilters={setFilters}
                 onOpenSpaceSettings={() => setSpaceSettingsOpen(true)}
                 onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
               />
 
-              <div className="flex-1 overflow-y-auto px-4 md:px-6 pt-5">
+              <div className="flex-1 overflow-y-auto px-4 md:px-6">
                 {spaceLoading && spaceItems.length === 0 ? (
                   <div className="py-24 flex items-center justify-center gap-2 text-[12.5px] text-[var(--text-muted)]">
                     <Loader2 size={14} className="animate-spin" />
@@ -615,6 +692,7 @@ export function App() {
                     items={spaceItems}
                     loading={spaceLoading}
                     isFiltered={isSpaceFiltered}
+                    groupBy={listGroupBy}
                     members={spaceMembers}
                     selectedSeq={
                       drawerTarget && drawerTarget.spaceKey === activeSpace.slug
@@ -626,6 +704,8 @@ export function App() {
                       setDrawerTarget({ spaceKey: activeSpace.slug, seq: item.seq })
                     }
                     onChangeStatus={handleOptimisticStatusChange}
+                    onChangePriority={handleOptimisticPriorityChange}
+                    onChangeAssignee={handleOptimisticAssigneeChange}
                     onResetFilters={() => setFilters(EMPTY_FILTERS)}
                     onSelectExample={handlePrefillCommand}
                   />

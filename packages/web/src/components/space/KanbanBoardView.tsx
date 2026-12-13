@@ -170,13 +170,13 @@ function KanbanCardSurface({
         </div>
       )}
 
-      {/* 底部极简一行元数据：左 #seq + 优先级点，右 链接/附件 + 截止日期 + 负责人徽章 */}
+      {/* 底部极简一行元数据：左 #seq + 四级分级，右 链接/附件 + 截止日期 + 负责人徽章 */}
       <div className="flex items-center justify-between gap-2 mt-2.5">
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="font-seq text-[11px] select-none text-[var(--text-muted)]">
             {formatSeq(item.seq)}
           </span>
-          <PriorityBadge priority={item.priority} dotOnly />
+          <PriorityBadge priority={item.priority} variant="code" compact />
         </div>
 
         <div className="flex items-center gap-2 min-w-0">
@@ -446,7 +446,7 @@ export function KanbanBoardView({
   };
 
   return (
-    <div className="min-h-full flex flex-col pb-36">
+    <div className="min-h-full flex flex-col pt-5 pb-36">
       <DndContext
         sensors={sensors}
         collisionDetection={closestCorners}

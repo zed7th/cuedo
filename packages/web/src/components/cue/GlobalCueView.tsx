@@ -179,7 +179,7 @@ export function GlobalCueView({
                             <span className="font-seq text-[11.5px] text-[var(--text-muted)]">
                               {formatSeq(item.seq)}
                             </span>
-                            <PriorityBadge priority={item.priority} compact />
+                            <PriorityBadge priority={item.priority} variant="pill" compact />
                             {item.tags.slice(0, 3).map((tag) => (
                               <Badge key={tag} variant="subtle">
                                 #{tag}
@@ -319,7 +319,7 @@ export function GlobalCueView({
                           <span className="font-seq text-[11.5px] text-[var(--text-muted)]">
                             {formatSeq(item.seq)}
                           </span>
-                          <PriorityBadge priority={item.priority} compact />
+                          <PriorityBadge priority={item.priority} variant="code" compact />
                           <span className="text-[13.5px] font-medium truncate tracking-[-0.01em] text-[var(--text-primary)]">
                             {item.title}
                           </span>

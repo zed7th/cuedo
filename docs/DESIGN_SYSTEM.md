@@ -59,8 +59,23 @@
 | Cue 柔底 / 细边 | `--cue-bg` / `--cue-border` | `#FFFBF2` / `rgba(217, 119, 6, 0.20)` | `rgba(245, 158, 11, 0.085)` / `0.26` |
 | Doing 进行中 | `--doing-color` | `#4F5BD5` | `#818CF8` |
 | Done 已完成 | `--done-color` | `#15803D` | `#34D399` |
-| Urgent / Danger | `--urgent-color` / `--danger-color` | `#C81E1E` | `#F87171` |
+| Urgent / Danger | `--urgent-color` / `--danger-color` | `#DC2626` / `#C81E1E` | `#F87171` |
 | 卡片微层叠阴影 | `--shadow-card` | `0 0 0 1px rgba(15,23,42,0.065), 0 1px 2px rgba(15,23,42,0.04)` | `0 0 0 1px rgba(255,255,255,0.07), 0 1px 2px rgba(0,0,0,0.36)` |
+
+### 2.4 四级问题分级语义规范（P0 ~ P3）
+
+全站复用 `@cuedo/shared` 的 `ITEM_PRIORITY_META` / `PRIORITY_WEIGHT` 作为唯一真相源，通过 `PriorityIcon`、`PriorityBadge` 与 `PriorityQuickPicker` 实现**“图形 + 等宽代号 + 悬浮/菜单中文释义”**的自解释体系，确保研发与非研发成员零学习成本：
+
+| 级别键值 | 代号与名称 | Linear 经典矢量图标 | 浅色主色（Light） | 深色主色（Dark） | 菜单极简中文释义 |
+| --- | --- | --- | --- | --- | --- |
+| `urgent` | **P0 · 紧急** | 圆角实心方框 + 高对比度镂空感叹号 | `#DC2626`（柔红微底 `rgba(220,38,38,0.068)`） | `#F87171`（`rgba(248,113,113,0.12)`） | `线上故障或阻断` |
+| `high` | **P1 · 高** | 3 格满格递增信号柱（全亮） | `#EA580C`（温润琥珀橙） | `#FB923C` | `核心高优推进` |
+| `normal` | **P2 · 中** | 3 格递增信号柱（2 格亮 + 1 格浅） | `#64748B`（沉静冷灰） | `#94A3B8` | `常规迭代排期` |
+| `low` | **P3 · 低** | 3 格递增信号柱（1 格亮 + 2 格极浅） | `#94A3B8`（柔和淡灰） | `#64748B` | `低优延后处理` |
+
+- **自解释原则**：
+  - 表格「分级」列与看板卡片统一呈现紧凑的 **`[信号图标] P0/P1/P2/P3`**（`.font-seq` 严格 `tabular-nums`），悬停通过 shadcn `Tooltip` 展示完整释义（如 `P0 紧急 · 线上故障或关键阻塞`）。
+  - 点击展开的 `PriorityQuickPicker` 下拉菜单逐项列出 `[图标] P0 紧急` + 一行中文释义，绝不让用户猜测纯图标含义。
 
 ---
 
@@ -96,9 +111,29 @@
 - **`Modal.tsx`**：基于 `dialog.tsx` 封装统一标题头、副标题、关闭按钮与内部滚动容器。
 - **`CustomSelect.tsx`**：基于 `select.tsx` 封装图标 + 主副标题支持，并内置空值哨兵 `__cuedo_empty__` 自动映射空字符串筛选项（规避 Radix Select 禁止 `value=""` 报错），同时在无空选项时正确展示 `placeholder`。
 - **`CustomCheckbox.tsx`**：基于 `checkbox.tsx` 封装可点击 `label` 与辅助描述。
-- **`StatusBadge.tsx` / `StatusQuickPicker`**：单圆状态符号 + 基于 `dropdown-menu.tsx` 的行内快切菜单。
+- **`StatusBadge.tsx` / `StatusQuickPicker`**：单圆状态符号、表格自解释中文微胶囊（`待接球 / 进行中 / 待办 / 已完成`）及基于 `dropdown-menu.tsx` 的行内快切菜单。
+- **`PriorityBadge.tsx` / `PriorityIcon` / `PriorityQuickPicker`**：Linear 4 级问题分级矢量图标、自解释徽章与带中文释义的行内快选菜单（叠加 `Tooltip` 完整释义，菜单展开时自动收起 Tooltip 防遮挡）。
+- **`ActorBadge.tsx` / `AssigneeQuickPicker`**：人机同构参与者徽章（Agent 呈 `Zed · CC` 双徽章）与表格行内 1 秒负责人快选菜单（支持切换成员 / Agent 或一键清空为「未指派」）。
 
-### 3.3 浮层 Z-Index 阶梯约定
+### 3.3 Linear 式自解释分列表格视图规范（`TodoListView.tsx`）
+
+- **宽屏舒展居中**：容器采用 `max-w-[1200px] mx-auto`，在 1920px 宽屏下保持呼吸留白而不撑满散架；表头高 `34px`（`sticky top-0` + 极细底边），仅在有任务时渲染，空态统一展示 `SpaceEmptyState`（示例胶囊自然含 1 条 `P1` 分级示例）。
+- **7 列严格对齐列宽（表头与每一行共享同一列宽常量，Cue 分组容器通过 `-mx-px` 抵消边框，实现 0px 垂直误差）**：
+
+| 列名 | 宽度与响应策略 | 排序支持 | 展示与自解释交互 |
+| --- | --- | --- | --- |
+| **分级** | 固定 `82px` | 支持升/降序 | `[信号图标] P0~P3`（`PriorityQuickPicker`），阻止冒泡行内 1 秒直改 |
+| **编号** | 固定 `66px` | 支持升/降序 | `#42` 严格 `.font-seq`（`tabular-nums`） |
+| **状态** | 固定 `104px` | — | `[状态圆点] 待接球 / 进行中 / 待办 / 已完成` 自解释微胶囊（`StatusQuickPicker`），行内 1 秒快切 |
+| **任务** | `flex-1 min-w-0` | — | 单行锐利标题（`font-medium`）+ 最多 2 颗标签（超限 `+N`）+ 链接/附件微标；Cue 任务在主行末端放置 `✓ 通过` 按钮并在主行下贴附 1 行柔和暖琥珀进展提示（`@handle · 进展`），丝毫不破坏右侧列对齐 |
+| **负责人** | `hidden sm:flex` 固定 `152px` | — | 行内 `AssigneeQuickPicker` 1 秒切换成员 / Agent（`Zed · CC`）/ 未指派 |
+| **截止** | `hidden md:flex` 固定 `90px` | 支持升/降序（空值置尾） | 逾期柔和红、今/明柔和琥珀、空值克制 `—` |
+| **更新** | `hidden lg:flex` 固定 `84px`（右对齐） | 支持升/降序 | 相对时间（`刚刚`、`3 小时前`、`昨天`），悬浮显示精确本地时间 |
+
+- **顶栏分组与 4 种模式**：列表视图下，52px 单行顶栏在「筛选」按钮左侧呈现自解释分组下拉（文案直接显示 `分组: 状态` / `分组: 分级` / `分组: 负责人` / `平铺`，持久化至 `localStorage`），支持 4 种视图自由切换与一键折叠；零任务的分组自动隐藏，避免空占版面。
+- **行内零误触与乐观更新**：分级、状态、负责人、Cue 通过按钮均严格阻止点击冒泡，修改后立即乐观更新本地列表，接口失败或 409 版本冲突时自动回滚或同步服务端最新快照并 Toast 提示；点击行其余任意区域平滑滑出右侧活快照抽屉。
+
+### 3.4 浮层 Z-Index 阶梯约定
 
 ```
 CommandBar (z-30) < Drawer/Sheet (z-40) < Dialog/Modal (z-50)

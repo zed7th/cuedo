@@ -121,7 +121,12 @@ export function CustomSelect<T extends string = string>({
                   {opt.icon && <span className="shrink-0 flex items-center">{opt.icon}</span>}
                   <span className="truncate">{opt.label}</span>
                   {opt.sublabel && (
-                    <span className="font-seq text-[11px] truncate text-[var(--text-muted)]">
+                    <span
+                      className={cn(
+                        'text-[11px] truncate text-[var(--text-muted)]',
+                        opt.sublabel.startsWith('@') && 'font-seq',
+                      )}
+                    >
                       {opt.sublabel}
                     </span>
                   )}

@@ -43,13 +43,13 @@ export function SpaceEmptyState({
     );
   }
 
-  // 若空间里存在外部 Agent，首条示例自然示范 @指派
+  // 若空间里存在外部 Agent，首条示例自然示范 @指派，并包含 1 条 P1 分级示例
   const agentMember = members.find((m) => m.actor.kind === 'agent');
   const examples = [
     agentMember
       ? `让 @${agentMember.actor.handle} 排查登录超时问题 #bug`
       : '整理本周核心迭代清单并拆分子任务',
-    '紧急：修复移动端页面滚动卡顿 #性能',
+    'P1 高优：修复移动端列表滚动卡顿 #性能',
     '补充接口文档与示例，周五前完成',
   ];
 

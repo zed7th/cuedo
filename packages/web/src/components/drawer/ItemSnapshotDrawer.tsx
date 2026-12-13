@@ -78,6 +78,7 @@ import { CustomSelect, type SelectOption } from '../ui/CustomSelect.tsx';
 import { Input } from '../ui/input.tsx';
 import { Lightbox } from '../ui/Lightbox.tsx';
 import { MarkdownView } from '../ui/MarkdownView.tsx';
+import { PriorityIcon } from '../ui/PriorityBadge.tsx';
 import { StatusIcon } from '../ui/StatusBadge.tsx';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs.tsx';
 import { Textarea } from '../ui/textarea.tsx';
@@ -291,20 +292,9 @@ export function ItemSnapshotDrawer({
     () =>
       ITEM_PRIORITIES.map((p) => ({
         value: p,
-        label: PRIORITY_META[p].label,
-        icon: (
-          <span
-            className="size-1.5 rounded-full"
-            style={{
-              backgroundColor:
-                p === 'urgent'
-                  ? 'var(--urgent-color)'
-                  : p === 'low'
-                    ? 'var(--text-muted)'
-                    : 'var(--text-secondary)',
-            }}
-          />
-        ),
+        label: PRIORITY_META[p].shortLabel,
+        sublabel: PRIORITY_META[p].hint,
+        icon: <PriorityIcon priority={p} size={13} />,
       })),
     [],
   );
@@ -775,10 +765,10 @@ export function ItemSnapshotDrawer({
                   </div>
                 </div>
 
-                {/* 优先级 */}
+                {/* 问题分级 */}
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-[54px] shrink-0 text-[12px] text-[var(--text-muted)]">
-                    优先级
+                    分级
                   </span>
                   <div className="flex-1 min-w-0">
                     <CustomSelect
@@ -786,7 +776,8 @@ export function ItemSnapshotDrawer({
                       value={item.priority}
                       options={priorityOptions}
                       onChange={(val) => void patchItem({ priority: val })}
-                      ariaLabel="任务优先级"
+                      minMenuWidth={228}
+                      ariaLabel="问题分级"
                     />
                   </div>
                 </div>
