@@ -47,6 +47,7 @@ cuedo/
 | `kind` | `TEXT` | NOT NULL | `'human' \| 'agent'` |
 | `description` | `TEXT` | NULL | 可选说明（如“后端主仓 Claude Code”） |
 | `owner_id` | `TEXT` | FK -> `actors.id`, NULL | Agent 归属哪个人类；`human` 为 `NULL` |
+| `instance_role` | `TEXT` | NOT NULL DEFAULT member | admin / member，仅人类登录会话可管理实例，独立于空间角色 |
 | `password_hash` | `TEXT` | NULL | 人类账号密码哈希（使用 `Bun.password.hash` argon2id）；`agent` 为 `NULL` |
 | `created_at` | `TEXT` | NOT NULL | ISO 8601 UTC |
 
@@ -240,6 +241,10 @@ cuedo/
 
 | `app_settings.key` | 优先环境变量 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
+| `feishu.enabled` | `CUEDO_FEISHU_ENABLED` | 自动 | 未配置开关时，凭据齐全即启用 |
+| `feishu.app_id` | `CUEDO_FEISHU_APP_ID` | 空 | 企业自建应用 |
+| `feishu.app_secret` | `CUEDO_FEISHU_APP_SECRET` | 空 | 仅返回配置状态 |
+| `feishu.tenant_key` | `CUEDO_FEISHU_TENANT_KEY` | 空 | 限制绑定和发送的企业 |
 | `instance.name` | `CUEDO_INSTANCE_NAME` | `'CueDo'` | 实例展示名 |
 | `instance.public_url` | `CUEDO_PUBLIC_URL` | `''` | 外部访问基址（用于生成邀请链接与 Git Webhook 回调地址） |
 | `llm.provider` | `CUEDO_LLM_PROVIDER` | `'openai_compatible'` | `'openai_compatible' \| 'anthropic'` |
@@ -301,11 +306,11 @@ cuedo/
 | `POST /api/v1/auth/setup` | 无（仅首次） | 创建首个管理员账号 + 默认首个 Space，写入 Session Cookie |
 | `POST /api/v1/auth/login` | 无 | `{ handle, password }`，校验并写入 Session Cookie，返回 `{ actor }` |
 | `POST /api/v1/auth/logout` | Session | 清除 Session Cookie |
-| `GET /api/v1/auth/me` | 需鉴权 | 返回 `{ actor, spaces, cue_summary: { cue_count, doing_count } }` |
+| `GET /api/v1/auth/me` | 需鉴权 | 返回 `{ actor, instance_role, spaces, cue_summary: { cue_count, doing_count } }` |
 
 #### 外部身份与飞书
 
-[部署步骤与权限](INTEGRATIONS.md)详述身份绑定与提醒。共享契约见 `schemas/collaboration.ts`。新增 `identities`、`feishu_deliveries` 和 `item_comments` 表，沿用空间隔离。
+[部署步骤与权限](INTEGRATIONS.md)详述身份绑定与提醒。OIDC 仅由环境变量配置。飞书设置可由管理员在网页修改，环境变量优先。共享契约见 `schemas/collaboration.ts`。新增 `identities`、`feishu_deliveries` 和 `item_comments` 表，沿用空间隔离。
 
 | 路由 | 说明 |
 | --- | --- |
@@ -401,9 +406,12 @@ cuedo/
 ### 4.10 运行配置与实时流
 | 方法与路径 | 鉴权 | 说明 |
 | :--- | :--- | :--- |
-| `GET /api/v1/settings` | 人类 | 获取运行配置（带 `env_overridden` 与密钥脱敏标记） |
-| `PATCH /api/v1/settings` | 人类 | 更新非环境变量锁定的配置项 |
-| `POST /api/v1/settings/test-llm` | 人类 | 探测当前 LLM 配置连通性 |
+| `GET /api/v1/settings` | 实例管理员会话 | 获取运行配置（带 `env_overridden` 与密钥脱敏标记） |
+| `PATCH /api/v1/settings` | 实例管理员会话 | 更新非环境变量锁定的配置项 |
+| `POST /api/v1/settings/test-llm` | 实例管理员会话 | 探测当前 LLM 配置连通性 |
+| `GET /api/v1/settings/members` | 实例管理员会话 | 列出人类成员和实例角色 |
+| `PATCH /api/v1/settings/members/:id` | 实例管理员会话 | 设置 instance_role，保留至少一位管理员 |
+| `POST /api/v1/settings/test-feishu` | 实例管理员会话 | 检查当前应用凭据，不发送消息 |
 | `GET /api/v1/stream` | 需鉴权 | SSE 实时事件流（可选 `?space_id=...`，默认订阅全部有权空间） |
 | `POST / GET / DELETE /mcp` | Bearer Token | Streamable HTTP MCP 服务端点 |
 

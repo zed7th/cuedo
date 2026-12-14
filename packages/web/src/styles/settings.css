@@ -1,0 +1,195 @@
+/* 全局设置在宽屏使用分组导航，窄屏用同一组选项切换。 */
+.settings-center {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: min(650px, 88dvh);
+  max-height: 92dvh;
+  font-size: 13px;
+}
+.settings-nav {
+  padding: 18px 12px;
+  overflow-y: auto;
+  background: var(--surface-shell);
+  border-right: 1px solid var(--border-default);
+}
+.settings-nav [data-slot='dialog-title'] {
+  font-size: 15px;
+  padding-inline: 10px;
+  margin-bottom: 24px;
+}
+.settings-group {
+  margin: 22px 0 5px;
+  padding: 0 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.settings-nav nav button {
+  width: 100%;
+  justify-content: flex-start;
+  height: 34px;
+  gap: 9px;
+  padding-inline: 10px;
+  font-weight: 400;
+}
+.settings-nav nav button[aria-current] {
+  background: var(--surface-view-selected);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.settings-nav nav button svg {
+  color: var(--text-muted);
+}
+.settings-nav .small-settings-nav {
+  display: none;
+}
+.settings-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.settings-main > h2 {
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  height: 56px;
+  flex-shrink: 0;
+  padding-inline: 26px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-weight: 600;
+}
+.settings-center .settings-body {
+  padding: 24px 26px;
+  overflow-y: auto;
+  min-width: 0;
+  overscroll-behavior: contain;
+}
+.settings-center .settings-body > *,
+.admin-section > * {
+  min-width: 0;
+}
+.admin-section {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--text-primary);
+}
+.admin-section > p,
+.settings-hint,
+.settings-instructions {
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+.admin-section p[role='alert'],
+.connections [role='alert'] {
+  color: var(--danger-color);
+}
+.admin-section p[role='status'] {
+  color: var(--done-color);
+}
+.settings-managed {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+  background: var(--surface-shell);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  color: var(--text-muted);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.settings-address {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px 6px 12px;
+  justify-content: space-between;
+  background: var(--surface-shell);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.settings-address button {
+  flex-shrink: 0;
+}
+.settings-instructions summary {
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.settings-instructions a {
+  color: var(--accent-bg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.settings-hint {
+  font-size: 12px;
+}
+.instance-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.instance-roster > div:first-child {
+  border-bottom: 1px solid var(--border-default);
+  padding: 6px 0;
+}
+.instance-roster .settings-hint {
+  margin-top: 14px;
+}
+.settings-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-active);
+  color: var(--accent-bg);
+  font-weight: 500;
+  font-size: 12px;
+}
+.settings-body > .instance-person {
+  padding: 0 0 18px;
+}
+.settings-center .connection-issue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+@media (max-width: 720px) {
+  .settings-center {
+    width: calc(100% - 20px);
+    height: 92dvh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings-nav {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 52px 12px 14px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .settings-nav [data-slot='dialog-title'] {
+    padding: 0;
+    margin: 0;
+    flex-shrink: 0;
+  }
+  .settings-nav nav,
+  .settings-main > h2 {
+    display: none;
+  }
+  .settings-nav .small-settings-nav {
+    display: block;
+    min-width: 0;
+    flex: 1;
+  }
+  .settings-center .settings-body {
+    padding: 18px 14px;
+  }
+}

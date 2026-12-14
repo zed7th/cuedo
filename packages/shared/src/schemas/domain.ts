@@ -335,7 +335,24 @@ export type WebhookDelivery = z.infer<typeof WebhookDeliverySchema>;
 
 // --- 系统运行配置视图（脱敏 + 环境变量覆盖标记） ---
 
+export const InstanceRoleSchema = z.enum(['admin', 'member']);
+export type InstanceRole = z.infer<typeof InstanceRoleSchema>;
+
 export const AppSettingsViewSchema = z.object({
+  feishu: z.object({
+    enabled: z.boolean(),
+    app_id: z.string(),
+    has_app_secret: z.boolean(),
+    tenant_key: z.string(),
+    callback_url: z.string().nullable(),
+    issue: z.string().nullable(),
+  }),
+  oidc: z.object({
+    name: z.string(),
+    issuer: z.string(),
+    callback_url: z.string().nullable(),
+    issue: z.string().nullable(),
+  }),
   instance: z.object({
     name: z.string(),
     public_url: z.string(),

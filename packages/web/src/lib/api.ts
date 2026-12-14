@@ -6,6 +6,8 @@ import type {
   ApiErrorCode,
   ApiToken,
   AppSettingsView,
+  ChangeInstanceRole,
+  InstanceMembersResponse,
   Attachment,
   AuthProviders,
   MyConnections,
@@ -580,6 +582,14 @@ export const api = {
   },
 
   // --- 4.10 系统运行配置 ---
+  instanceMembers: () => request<InstanceMembersResponse>('/settings/members'),
+  changeInstanceRole: (id: string, body: ChangeInstanceRole) =>
+    request<InstanceMembersResponse>('/settings/members/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      body,
+    }),
+  testFeishuCredentials: () =>
+    request<ConnectionResult>('/settings/test-feishu', { method: 'POST', body: {} }),
   getSettings(): Promise<AppSettingsView> {
     return request<AppSettingsView>('/settings');
   },

@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import type { ActorSummary, SpaceRole } from '@cuedo/shared';
+import type { ActorSummary, SpaceRole, InstanceRole } from '@cuedo/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { SESSION_COOKIE_NAME, sha256Hex, verifySessionToken } from '../crypto.ts';
@@ -12,6 +12,7 @@ import type { SettingsService } from '../services/settings.ts';
 export interface AuthIdentity {
   actor: ActorSummary;
   authType: 'bearer' | 'session';
+  instanceRole: InstanceRole;
   /** Bearer 方式时关联的 api_tokens.id；Session 时为 null */
   tokenId: string | null;
   /** Token 配置的白名单（null 代表继承 Actor 全部空间，数组代表强白名单） */
@@ -116,6 +117,7 @@ export function resolveAuthFromRequest(
     return {
       actor: toActorSummary(actorRow),
       authType: 'bearer',
+      instanceRole: 'member',
       tokenId: tokenRow.id,
       tokenAllowedSpaceIds: allowedSpaceIds,
       effectiveSpaceIds,
@@ -144,6 +146,7 @@ export function resolveAuthFromRequest(
     return {
       actor: toActorSummary(actorRow),
       authType: 'session',
+      instanceRole: actorRow.instanceRole,
       tokenId: null,
       tokenAllowedSpaceIds: null,
       effectiveSpaceIds: new Set(memberships.map((m) => m.spaceId)),

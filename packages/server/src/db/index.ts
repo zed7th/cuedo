@@ -149,6 +149,7 @@ CREATE TABLE IF NOT EXISTS actors (
   description TEXT,
   owner_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
   password_hash TEXT,
+  instance_role TEXT NOT NULL DEFAULT 'member' CHECK(instance_role IN ('admin','member')),
   created_at TEXT NOT NULL
 );
 
@@ -325,6 +326,7 @@ CREATE TABLE IF NOT EXISTS identities (
   provider TEXT NOT NULL CHECK (provider IN ('oidc','feishu')),
   issuer TEXT NOT NULL,
   subject TEXT NOT NULL,
+  tenant_key TEXT,
   name TEXT NOT NULL,
   mentions INTEGER NOT NULL DEFAULT 1,
   cue INTEGER NOT NULL DEFAULT 1,
@@ -437,10 +439,42 @@ function migrateItemsPriorityConstraint(sqlite: Database): void {
   }
 }
 
+/** 只在旧库首次新增角色列时提升最早注册的人类账号，避免重启重置授权。 */
+function migrateInstanceAccess(sqlite: Database) {
+  sqlite
+    .transaction(() => {
+      if (
+        !sqlite
+          .prepare(
+            "SELECT 1 FROM pragma_table_info('actors') WHERE name='instance_role'",
+          )
+          .all().length
+      ) {
+        sqlite.exec(`ALTER TABLE actors ADD COLUMN instance_role TEXT NOT NULL DEFAULT 'member' CHECK(instance_role IN ('admin','member'));
+        UPDATE actors SET instance_role='admin' WHERE id=(
+          SELECT id FROM actors WHERE kind='human' ORDER BY created_at,id LIMIT 1
+        );`);
+      }
+      if (
+        !sqlite
+          .prepare(
+            "SELECT 1 FROM pragma_table_info('identities') WHERE name='tenant_key'",
+          )
+          .all().length
+      ) {
+        sqlite.exec('ALTER TABLE identities ADD COLUMN tenant_key TEXT;');
+      }
+    })
+    .immediate();
+}
+
 /**
  * 打开 SQLite 连接、启用 WAL / 外键 / 锁等待并自动执行幂等 DDL 建表与平滑迁移
  */
-export function createDatabase(dbPath: string): { sqlite: Database; db: AppDb } {
+export function createDatabase(dbPath: string): {
+  sqlite: Database;
+  db: AppDb;
+} {
   if (dbPath !== ':memory:') {
     mkdirSync(dirname(dbPath), { recursive: true });
   }
@@ -483,6 +517,7 @@ export function createDatabase(dbPath: string): { sqlite: Database; db: AppDb } 
 
   // 幂等建表与索引初始化
   sqlite.exec(INIT_SQL);
+  migrateInstanceAccess(sqlite);
   // 历史库平滑升级（3 档优先级 CHECK 约束 -> 4 档）
   migrateItemsPriorityConstraint(sqlite);
 

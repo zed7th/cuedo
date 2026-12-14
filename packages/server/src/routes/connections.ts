@@ -36,6 +36,7 @@ const lifetime = 600;
 const cookieName = 'cuedo_authorization';
 const cookiePath = '/api/v1/auth';
 interface Flow {
+  feishu?: AppContext['integrations']['feishu'];
   request: StartAuthorization;
   proof: string;
   actorId?: string;
@@ -44,6 +45,7 @@ interface Flow {
   expires: number;
 }
 interface Profile {
+  tenantKey?: string | null;
   subject: string;
   name: string;
 }
@@ -68,7 +70,7 @@ export function createConnectionRoutes(ctx: AppContext) {
   const optional = createOptionalAuthMiddleware(db, ctx.settings);
   const required = createRequireAuthMiddleware(db, ctx.settings);
   const pending = new Map<string, Flow>();
-  const secure = config.publicUrl?.startsWith('https:') ?? false;
+
   let discovery: Promise<oidc.Configuration> | undefined;
   let validUntil = 0;
 
@@ -76,7 +78,8 @@ export function createConnectionRoutes(ctx: AppContext) {
     const origin = c.req.header('origin');
     if (
       !/^application\/json(?:\s*;|$)/i.test(c.req.header('content-type') ?? '') ||
-      (origin && origin !== (config.publicUrl ?? new URL(c.req.url).origin)) ||
+      (origin &&
+        origin !== (config.publicUrl ?? config.feishu.publicUrl ?? new URL(c.req.url).origin)) ||
       c.req.header('sec-fetch-site') === 'cross-site'
     ) {
       throw Errors.forbidden('请从 CueDo 站点内发起此操作，检查 CUEDO_PUBLIC_URL');
@@ -163,7 +166,12 @@ export function createConnectionRoutes(ctx: AppContext) {
     function info(provider: ConnectionProvider) {
       const identity = binding(actorId, provider);
       const settings = config[provider];
-      const mismatch = identity && identity.issuer !== settings.issuer;
+      const mismatch =
+        identity &&
+        (identity.issuer !== settings.issuer ||
+          (provider === 'feishu' &&
+            config.feishu.tenant &&
+            identity.tenantKey !== config.feishu.tenant));
       return {
         linked: !!identity,
         name: identity?.name ?? null,
@@ -212,6 +220,7 @@ export function createConnectionRoutes(ctx: AppContext) {
     if (pending.size >= 512) throw Errors.validation('授权请求过多，请稍后再试');
     const state = oidc.randomState();
     const flow: Flow = {
+      feishu: provider === 'feishu' ? config.feishu : undefined,
       request,
       actorId,
       proof: generateRandomBase64Url(32),
@@ -246,7 +255,7 @@ export function createConnectionRoutes(ctx: AppContext) {
     setCookie(c, cookieName, flow.proof, {
       httpOnly: true,
       sameSite: 'Lax',
-      secure,
+      secure: callback.startsWith('https:'),
       path: cookiePath,
       maxAge: lifetime,
     });
@@ -286,7 +295,10 @@ export function createConnectionRoutes(ctx: AppContext) {
       return c.redirect('/login?connection=expired');
     }
     pending.delete(state);
-    deleteCookie(c, cookieName, { path: cookiePath, secure });
+    deleteCookie(c, cookieName, {
+      path: cookiePath,
+      secure: config[flow.request.provider].callback?.startsWith('https:'),
+    });
     const request = flow.request;
     const provider = request.provider;
     const fail = (code: string) =>
@@ -299,6 +311,7 @@ export function createConnectionRoutes(ctx: AppContext) {
           '?connection=' +
           code,
       );
+    if (flow.feishu && flow.feishu !== config.feishu) return fail('expired');
     if (flow.expires <= Date.now()) return fail('expired');
     if (params.has('error')) return fail('denied');
     if (
@@ -315,6 +328,7 @@ export function createConnectionRoutes(ctx: AppContext) {
         provider === 'feishu'
           ? await ctx.feishu.profile(params.get('code')!, flow.verifier)
           : await oidcProfile(flow, state, params);
+      if (flow.feishu && flow.feishu !== config.feishu) return fail('expired');
       const issuer = config[provider].issuer;
       const linked = db
         .select()
@@ -333,6 +347,7 @@ export function createConnectionRoutes(ctx: AppContext) {
         provider,
         issuer,
         subject: profile.subject,
+        tenantKey: profile.tenantKey,
         name: profile.name,
         createdAt: now,
       };
@@ -416,7 +431,12 @@ export function createConnectionRoutes(ctx: AppContext) {
   function feishuAccount(c: Context<AppEnv>) {
     const actorId = sessionActor(c);
     const account = binding(actorId, 'feishu');
-    if (config.feishu.issue || !account || account.issuer !== config.feishu.appId)
+    if (
+      config.feishu.issue ||
+      !account ||
+      account.issuer !== config.feishu.appId ||
+      (config.feishu.tenant && account.tenantKey !== config.feishu.tenant)
+    )
       throw Errors.validation('请先连接飞书');
     return account;
   }

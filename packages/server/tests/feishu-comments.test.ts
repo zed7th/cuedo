@@ -34,7 +34,7 @@ const env = {
 };
 const root = 'https://open.feishu.cn/open-apis/';
 
-async function setup(dbPath = ':memory:') {
+async function setup(dbPath = ':memory:', useSettings = false) {
   const sent: { uuid: string; receive_id: string; msg_type: string; content: string }[] = [];
   let tokens = 0,
     challenge = '',
@@ -86,7 +86,7 @@ async function setup(dbPath = ':memory:') {
     }
     throw Error('意外出站请求');
   };
-  server = createTestServer({ dbPath, env, fetchFn: fetchFn as typeof fetch });
+  server = createTestServer({ dbPath, env: useSettings ? {} : env, fetchFn: fetchFn as typeof fetch });
   const { app, ctx } = server;
   const admin = await setupAdmin(app);
   const post = (path: string, body: unknown, cookie = admin.cookie) =>
@@ -352,4 +352,38 @@ test('重启后保留绑定、评论和待发提醒，已送达的提醒不会�
     server?.ctx.close();
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('后台配置的飞书可立即绑定、收件、停用，切换企业后旧绑定失效', async () => {
+  const t = await setup(':memory:', true);
+  const save = (feishu: object) =>
+    reqJson(t.app, api + '/settings', {
+      method: 'PATCH',
+      cookie: t.admin.cookie,
+      body: { instance: { public_url: origin }, feishu },
+    });
+  const res = await save({
+    enabled: true,
+    app_id: env.CUEDO_FEISHU_APP_ID,
+    app_secret: env.CUEDO_FEISHU_APP_SECRET,
+  });
+  expect(res.status).toBe(200);
+  expect(await t.link()).toContain('feishu_linked');
+  await t.post(list, { title: '请 @lin 确认' });
+  await t.ctx.feishu.drain();
+  expect(t.sent).toHaveLength(1);
+  expect(t.sent[0]!.content).toContain(origin + '/spaces/inbox?item=1');
+  expect((await save({ enabled: false })).status).toBe(200);
+  expect((await t.post(api + '/me/feishu/test', {}, t.cookie)).status).toBe(400);
+  await t.post(list, { title: '停用期间 @lin' });
+  expect((await save({ enabled: true, tenant_key: 'other' })).status).toBe(200);
+  expect((await t.status()).feishu.issue).toContain('解除原绑定');
+  await t.post(list, { title: '更换企业 @lin' });
+  await t.ctx.feishu.drain();
+  expect(t.sent).toHaveLength(1);
+  expect((await save({ tenant_key: 'tenant' })).status).toBe(200);
+  await t.post(list, { title: '重新启用 @lin' });
+  await t.ctx.feishu.drain();
+  expect(t.sent).toHaveLength(2);
+  expect(t.tokens()).toBe(2);
 });

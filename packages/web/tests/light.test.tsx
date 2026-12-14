@@ -1,4 +1,6 @@
 /// <reference types="bun" />
+import { settingsPagesFor } from '../src/components/settings/GlobalSettingsModal';
+import { OidcStatus } from '../src/components/settings/InstancePanels';
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -368,4 +370,30 @@ test('新建、列表与详情共用本地截止日期', async () => {
     expect(new Date(iso).getHours()).toBe(23);
   }
   expect(dueAtEndOfDay('')).toBeNull();
+});
+
+test('设置中心按实例角色展示导航，OIDC 仅展示环境配置状态和回调', () => {
+  expect(settingsPagesFor('member').map((p) => p.value)).toEqual(['connections', 'agents']);
+  expect(settingsPagesFor('admin').map((p) => p.value)).toEqual([
+    'connections',
+    'general',
+    'members',
+    'integrations',
+    'storage',
+    'llm',
+    'agents',
+  ]);
+  const html = renderToStaticMarkup(
+    <OidcStatus
+      oidc={{
+        issuer: 'https://login.example.test',
+        name: '团队登录',
+        issue: null,
+        callback_url: 'https://tasks.example.test/api/v1/auth/oidc/callback',
+      }}
+    />,
+  );
+  expect(html).toContain('由环境变量管理');
+  expect(html).toContain('/api/v1/auth/oidc/callback');
+  expect(html).not.toContain('<input');
 });

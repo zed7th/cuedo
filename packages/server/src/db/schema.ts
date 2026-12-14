@@ -1,3 +1,4 @@
+import type { InstanceRole } from '@cuedo/shared';
 import {
   index,
   integer,
@@ -20,6 +21,10 @@ export const actors = sqliteTable('actors', {
   description: text('description'),
   ownerId: text('owner_id'),
   passwordHash: text('password_hash'),
+  instanceRole: text('instance_role')
+    .$type<InstanceRole>()
+    .notNull()
+    .default('member'),
   createdAt: text('created_at').notNull(),
 });
 
@@ -326,47 +331,78 @@ export const appSettings = sqliteTable('app_settings', {
 });
 
 /** 外部身份只保留稳定标识和显示名，不存 OAuth 令牌。 */
-export const identities = sqliteTable('identities', {
-  id: text('id').primaryKey(),
-  actorId: text('actor_id').notNull().references(() => actors.id, {onDelete:'cascade'}),
-  provider: text('provider',{enum:['oidc','feishu']}).notNull(),
-  issuer: text('issuer').notNull(),
-  subject: text('subject').notNull(),
-  name: text('name').notNull(),
-  mentions: integer('mentions',{mode:'boolean'}).notNull().default(true),
-  cue: integer('cue',{mode:'boolean'}).notNull().default(true),
-  assignments: integer('assignments',{mode:'boolean'}).notNull().default(false),
-  createdAt: text('created_at').notNull(),
-}, t=>[
-  uniqueIndex('idx_identities_subject').on(t.provider,t.issuer,t.subject),
-  uniqueIndex('idx_identities_actor').on(t.actorId,t.provider),
-]);
+export const identities = sqliteTable(
+  'identities',
+  {
+    id: text('id').primaryKey(),
+    actorId: text('actor_id')
+      .notNull()
+      .references(() => actors.id, { onDelete: 'cascade' }),
+    provider: text('provider', { enum: ['oidc', 'feishu'] }).notNull(),
+    issuer: text('issuer').notNull(),
+    subject: text('subject').notNull(),
+    tenantKey: text('tenant_key'),
+    name: text('name').notNull(),
+    mentions: integer('mentions', { mode: 'boolean' }).notNull().default(true),
+    cue: integer('cue', { mode: 'boolean' }).notNull().default(true),
+    assignments: integer('assignments', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('idx_identities_subject').on(t.provider, t.issuer, t.subject),
+    uniqueIndex('idx_identities_actor').on(t.actorId, t.provider),
+  ],
+);
 
-export const itemComments = sqliteTable('item_comments', {
-  id: text('id').primaryKey(),
-  itemId: text('item_id').notNull().references(()=>items.id,{onDelete:'cascade'}),
-  actorId: text('actor_id').notNull().references(()=>actors.id),
-  body: text('body').notNull(),
-  createdAt:text('created_at').notNull(),
-}, t=>[index('idx_comments_item').on(t.itemId,t.createdAt)]);
+export const itemComments = sqliteTable(
+  'item_comments',
+  {
+    id: text('id').primaryKey(),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => items.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id')
+      .notNull()
+      .references(() => actors.id),
+    body: text('body').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_comments_item').on(t.itemId, t.createdAt)],
+);
 
 /** 以身份绑定为单位排队，解绑自动清除待投递消息。 */
-export const feishuDeliveries = sqliteTable('feishu_deliveries', {
-  id:text('id').primaryKey(),
-  identityId:text('identity_id').notNull().references(()=>identities.id,{onDelete:'cascade'}),
-  eventId:text('event_id').notNull(),
-  itemId:text('item_id').notNull().references(()=>items.id,{onDelete:'cascade'}),
-  senderId:text('sender_id').notNull().references(()=>actors.id),
-  reason:text('reason',{enum:['mentions','cue','assignments']}).notNull(),
-  status:text('status',{enum:['pending','sent','failed']}).notNull().default('pending'),
-  attempt:integer('attempt').notNull().default(0),
-  nextAt:text('next_at').notNull(),
-  error:text('error'),
-  updatedAt:text('updated_at').notNull(),
-}, t=>[
-  uniqueIndex('idx_feishu_event').on(t.eventId,t.identityId),
-  index('idx_feishu_retry').on(t.status,t.nextAt),
-]);
+export const feishuDeliveries = sqliteTable(
+  'feishu_deliveries',
+  {
+    id: text('id').primaryKey(),
+    identityId: text('identity_id')
+      .notNull()
+      .references(() => identities.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => items.id, { onDelete: 'cascade' }),
+    senderId: text('sender_id')
+      .notNull()
+      .references(() => actors.id),
+    reason: text('reason', {
+      enum: ['mentions', 'cue', 'assignments'],
+    }).notNull(),
+    status: text('status', { enum: ['pending', 'sent', 'failed'] })
+      .notNull()
+      .default('pending'),
+    attempt: integer('attempt').notNull().default(0),
+    nextAt: text('next_at').notNull(),
+    error: text('error'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('idx_feishu_event').on(t.eventId, t.identityId),
+    index('idx_feishu_retry').on(t.status, t.nextAt),
+  ],
+);
 
 export const schema = {
   identities,

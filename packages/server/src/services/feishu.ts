@@ -63,6 +63,27 @@ export class FeishuService {
     private fetchFn: typeof fetch,
   ) {}
 
+  /** 设置保存后立即切换连接，旧凭据与旧应用的私聊目标不能混用。 */
+  configure(next: IntegrationConfig['feishu']) {
+    if (JSON.stringify(next) === JSON.stringify(this.config.feishu)) return;
+    this.config.feishu = next;
+    this.token = undefined;
+    this.fetching = undefined;
+    if (this.timer && !next.issue) void this.drain();
+  }
+
+  /** 强制重新请求应用令牌，校验保存的凭据，不发私聊。 */
+  async checkCredentials() {
+    const settings = this.config.feishu;
+    if (!settings.appId || !settings.appSecret) return '请先保存 App ID 和 App Secret';
+    try {
+      await this.requestToken(settings);
+      return null;
+    } catch (error) {
+      return error instanceof FeishuError ? error.message : '无法连接飞书，请检查网络与应用凭据';
+    }
+  }
+
   /** 只连接飞书官方接口，异常只保留诊断码，不记录凭证、请求或原始响应。 */
   private async request(path: string, init: RequestInit) {
     const res = await this.fetchFn(apiRoot + path, {
@@ -114,34 +135,37 @@ export class FeishuService {
       throw new FeishuError('无法确认飞书用户或企业');
     return {
       subject: user.open_id,
+      tenantKey: typeof user.tenant_key === 'string' ? user.tenant_key : null,
       name: typeof user.name === 'string' ? user.name.slice(0, 80) : '飞书用户',
+    };
+  }
+
+  private async requestToken({ appId, appSecret }: IntegrationConfig['feishu']) {
+    const data = await this.request('auth/v3/tenant_access_token/internal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
+    });
+    if (data.code !== 0 || typeof data.tenant_access_token !== 'string' || !data.tenant_access_token)
+      throw new FeishuError('获取飞书应用凭据失败', true);
+    return {
+      value: data.tenant_access_token,
+      expires: Date.now() + Math.max(0, Number(data.expire) - 120) * 1000,
     };
   }
 
   private async getToken(): Promise<string> {
     if (this.token && Date.now() < this.token.expires) return this.token.value;
     if (this.fetching) return this.fetching;
-    const { appId, appSecret } = this.config.feishu;
-    this.fetching = this.request('auth/v3/tenant_access_token/internal', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
-    })
-      .then((data) => {
-        if (
-          data.code !== 0 ||
-          typeof data.tenant_access_token !== 'string' ||
-          !data.tenant_access_token
-        )
-          throw new FeishuError('获取飞书应用凭据失败', true);
-        this.token = {
-          value: data.tenant_access_token,
-          expires: Date.now() + Math.max(0, Number(data.expire) - 120) * 1000,
-        };
-        return this.token.value;
+    const settings = this.config.feishu;
+    this.fetching = this.requestToken(settings)
+      .then((token) => {
+        if (settings !== this.config.feishu) throw new FeishuError('飞书应用已变更', true);
+        this.token = token;
+        return token.value;
       })
       .finally(() => {
-        this.fetching = undefined;
+        if (settings === this.config.feishu) this.fetching = undefined;
       });
     return this.fetching;
   }
@@ -162,8 +186,11 @@ export class FeishuService {
 
   async test(receiver: string) {
     try {
+      const settings = this.config.feishu;
+      const token = await this.getToken();
+      if (settings !== this.config.feishu) return '飞书应用已变更，请刷新后重试';
       await this.send(
-        await this.getToken(),
+        token,
         receiver,
         'CueDo · 飞书提醒已连接。这是一条发给你自己的测试消息。',
         randomUUID(),
@@ -216,6 +243,7 @@ export class FeishuService {
         and(
           eq(identities.provider, 'feishu'),
           eq(identities.issuer, this.config.feishu.appId),
+          this.config.feishu.tenant ? eq(identities.tenantKey, this.config.feishu.tenant) : undefined,
           eq(actors.kind, 'human'),
           ne(actors.id, senderId),
         ),
@@ -273,6 +301,7 @@ export class FeishuService {
         and(
           eq(feishuDeliveries.id, job.id),
           eq(identities.issuer, this.config.feishu.appId),
+          this.config.feishu.tenant ? eq(identities.tenantKey, this.config.feishu.tenant) : undefined,
           eq(identities[job.reason], true),
         ),
       )
@@ -282,17 +311,19 @@ export class FeishuService {
   private async deliver(job: Delivery) {
     let status: Delivery['status'] = 'sent',
       error: string | null = null;
+    const settings = this.config.feishu;
     const attempt = job.attempt + 1;
     try {
       const token = await this.getToken();
       if (this.closed) return;
+      if (settings !== this.config.feishu) throw new FeishuError('飞书应用已变更', true);
       const target = this.recipient(job);
       if (!target) {
         this.db.delete(feishuDeliveries).where(eq(feishuDeliveries.id, job.id)).run();
         return;
       }
       const url =
-        this.config.publicUrl + '/spaces/' + encodeURIComponent(target.slug) + '?item=' + target.seq;
+        settings.publicUrl + '/spaces/' + encodeURIComponent(target.slug) + '?item=' + target.seq;
       const clean = (v: string) => v.replace(/[\r\n<>]/g, ' ');
       const message =
         clean(target.sender) +
@@ -331,7 +362,7 @@ export class FeishuService {
       .limit(30)
       .all();
     for (const job of jobs) {
-      if (this.closed) return;
+      if (this.closed || this.config.feishu.issue) return;
       // 领取短租约，进程意外退出后由下一轮重试，飞书使用同一个 uuid 去重。
       const taken = this.db
         .update(feishuDeliveries)
@@ -371,7 +402,7 @@ export class FeishuService {
     return this.running;
   }
   start() {
-    if (this.config.feishu.issue || this.timer) return;
+    if (this.timer || this.closed) return;
     this.timer = setInterval(() => void this.drain(), 5000);
     this.timer.unref?.();
     void this.drain();

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createDatabase, type AppDb } from './db/index.ts';
 import { BlobStoreManager, type BlobStore } from './services/blob-store.ts';
 import { FeishuService } from './services/feishu.ts';
-import { integrationConfig, type IntegrationConfig } from './services/integration-config.ts';
+import type { IntegrationConfig } from './services/integration-config.ts';
 import { EventBus } from './services/event-bus.ts';
 import { GitSyncService } from './services/git-sync-service.ts';
 import { ItemService, type ItemMutationPayload } from './services/item-service.ts';
@@ -146,8 +146,8 @@ export function createAppContext(
     settings,
     options.s3StoreOverride,
   );
-  const integrations = integrationConfig(env);
-  const feishu = new FeishuService(db,integrations,fetchFn);
+  const integrations = settings.integrations();
+  const feishu = new FeishuService(db, integrations, fetchFn);
   const eventBus = new EventBus();
   const itemService = new ItemService(db);
   const webhookService = new WebhookService(db, itemService, fetchFn);
@@ -167,7 +167,9 @@ export function createAppContext(
     gitSyncService,
   );
 
-  const stopNotifications = itemService.onMutation(mutation=>feishu.onMutation(mutation));
+  const stopNotifications = itemService.onMutation((mutation) =>
+    feishu.onMutation(mutation),
+  );
   if (options.enableBackgroundWorkers !== false) {
     feishu.start();
     webhookService.startWorker(5000);

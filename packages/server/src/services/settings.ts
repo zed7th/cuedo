@@ -1,3 +1,5 @@
+import { integrationConfig } from './integration-config.ts';
+import { Errors } from '../errors.ts';
 import { eq } from 'drizzle-orm';
 import type {
   AppSettingsView,
@@ -13,7 +15,14 @@ import { appSettings } from '../db/schema.ts';
 export const SETTING_DEFINITIONS = {
   'instance.name': { env: 'CUEDO_INSTANCE_NAME', defaultValue: 'CueDo' },
   'instance.public_url': { env: 'CUEDO_PUBLIC_URL', defaultValue: '' },
-  'llm.provider': { env: 'CUEDO_LLM_PROVIDER', defaultValue: 'openai_compatible' },
+  'feishu.enabled': { env: 'CUEDO_FEISHU_ENABLED', defaultValue: '' },
+  'feishu.app_id': { env: 'CUEDO_FEISHU_APP_ID', defaultValue: '' },
+  'feishu.app_secret': { env: 'CUEDO_FEISHU_APP_SECRET', defaultValue: '' },
+  'feishu.tenant_key': { env: 'CUEDO_FEISHU_TENANT_KEY', defaultValue: '' },
+  'llm.provider': {
+    env: 'CUEDO_LLM_PROVIDER',
+    defaultValue: 'openai_compatible',
+  },
   'llm.base_url': {
     env: 'CUEDO_LLM_BASE_URL',
     defaultValue: 'https://api.openai.com/v1',
@@ -24,7 +33,10 @@ export const SETTING_DEFINITIONS = {
   'storage.s3_endpoint': { env: 'CUEDO_S3_ENDPOINT', defaultValue: '' },
   'storage.s3_bucket': { env: 'CUEDO_S3_BUCKET', defaultValue: '' },
   'storage.s3_region': { env: 'CUEDO_S3_REGION', defaultValue: 'auto' },
-  'storage.s3_access_key_id': { env: 'CUEDO_S3_ACCESS_KEY_ID', defaultValue: '' },
+  'storage.s3_access_key_id': {
+    env: 'CUEDO_S3_ACCESS_KEY_ID',
+    defaultValue: '',
+  },
   'storage.s3_secret_access_key': {
     env: 'CUEDO_S3_SECRET_ACCESS_KEY',
     defaultValue: '',
@@ -57,7 +69,10 @@ export class SettingsService {
   private readonly env: Record<string, string | undefined>;
   private cachedSessionSecret: string | null = null;
 
-  constructor(db: AppDb, env: Record<string, string | undefined> = process.env) {
+  constructor(
+    db: AppDb,
+    env: Record<string, string | undefined> = process.env,
+  ) {
     this.db = db;
     this.env = env;
   }
@@ -186,8 +201,13 @@ export class SettingsService {
     return Math.floor(mb * 1024 * 1024);
   }
 
+  integrations() {
+    return integrationConfig(this.env, this);
+  }
+
   /** 返回前端与设置页使用的完整脱敏配置视图 */
   getView(): AppSettingsView {
+    const { feishu, oidc } = this.integrations();
     const llm = this.getLlmConfig();
     const s3 = this.getS3Config();
     const envOverridden: Record<string, boolean> = {};
@@ -197,6 +217,20 @@ export class SettingsService {
     }
 
     return {
+      feishu: {
+        enabled: feishu.enabled,
+        app_id: feishu.appId,
+        tenant_key: feishu.tenant,
+        has_app_secret: !!feishu.appSecret,
+        callback_url: feishu.callback,
+        issue: feishu.issue,
+      },
+      oidc: {
+        name: oidc.name,
+        issuer: oidc.issue ? '' : oidc.issuer,
+        callback_url: oidc.callback,
+        issue: oidc.issue,
+      },
       instance: {
         name: this.get('instance.name'),
         public_url: this.get('instance.public_url'),
@@ -213,7 +247,8 @@ export class SettingsService {
         s3_bucket: s3.bucket,
         s3_region: s3.region,
         has_s3_credentials:
-          s3.accessKeyId.trim().length > 0 && s3.secretAccessKey.trim().length > 0,
+          s3.accessKeyId.trim().length > 0 &&
+          s3.secretAccessKey.trim().length > 0,
       },
       env_overridden: envOverridden,
     };
@@ -221,51 +256,84 @@ export class SettingsService {
 
   /** 批量更新未被环境变量锁定的运行配置项 */
   update(patch: UpdateAppSettingsRequest): AppSettingsView {
-    if (patch.instance) {
-      if (patch.instance.name !== undefined) {
-        this.set('instance.name', patch.instance.name);
+    return this.db.transaction(() => {
+      const before = this.integrations().feishu;
+      if (patch.feishu) {
+        const f = patch.feishu;
+        if (f.enabled !== undefined)
+          this.set('feishu.enabled', String(f.enabled));
+        if (f.app_id !== undefined) this.set('feishu.app_id', f.app_id);
+        if (f.tenant_key !== undefined)
+          this.set('feishu.tenant_key', f.tenant_key);
+        if (f.app_secret !== undefined)
+          this.set('feishu.app_secret', f.app_secret ?? '');
+        if (
+          before.appId &&
+          this.get('feishu.app_id').trim() !== before.appId &&
+          before.appSecret &&
+          (!f.app_secret || this.isEnvOverridden('feishu.app_secret'))
+        ) {
+          throw Errors.validation('更换 App ID 时请同时更新对应的 App Secret');
+        }
       }
-      if (patch.instance.public_url !== undefined) {
-        this.set('instance.public_url', patch.instance.public_url);
+      if (patch.instance) {
+        if (patch.instance.name !== undefined) {
+          this.set('instance.name', patch.instance.name);
+        }
+        if (patch.instance.public_url !== undefined) {
+          this.set('instance.public_url', patch.instance.public_url);
+        }
       }
-    }
 
-    if (patch.llm) {
-      if (patch.llm.provider !== undefined) {
-        this.set('llm.provider', patch.llm.provider);
+      if (patch.llm) {
+        if (patch.llm.provider !== undefined) {
+          this.set('llm.provider', patch.llm.provider);
+        }
+        if (patch.llm.base_url !== undefined) {
+          this.set('llm.base_url', patch.llm.base_url);
+        }
+        if (patch.llm.model !== undefined) {
+          this.set('llm.model', patch.llm.model);
+        }
+        if (patch.llm.api_key !== undefined) {
+          this.set('llm.api_key', patch.llm.api_key);
+        }
       }
-      if (patch.llm.base_url !== undefined) {
-        this.set('llm.base_url', patch.llm.base_url);
-      }
-      if (patch.llm.model !== undefined) {
-        this.set('llm.model', patch.llm.model);
-      }
-      if (patch.llm.api_key !== undefined) {
-        this.set('llm.api_key', patch.llm.api_key);
-      }
-    }
 
-    if (patch.storage) {
-      if (patch.storage.driver !== undefined) {
-        this.set('storage.driver', patch.storage.driver);
+      if (patch.storage) {
+        if (patch.storage.driver !== undefined) {
+          this.set('storage.driver', patch.storage.driver);
+        }
+        if (patch.storage.s3_endpoint !== undefined) {
+          this.set('storage.s3_endpoint', patch.storage.s3_endpoint);
+        }
+        if (patch.storage.s3_bucket !== undefined) {
+          this.set('storage.s3_bucket', patch.storage.s3_bucket);
+        }
+        if (patch.storage.s3_region !== undefined) {
+          this.set('storage.s3_region', patch.storage.s3_region);
+        }
+        if (patch.storage.s3_access_key_id !== undefined) {
+          this.set('storage.s3_access_key_id', patch.storage.s3_access_key_id);
+        }
+        if (patch.storage.s3_secret_access_key !== undefined) {
+          this.set(
+            'storage.s3_secret_access_key',
+            patch.storage.s3_secret_access_key,
+          );
+        }
       }
-      if (patch.storage.s3_endpoint !== undefined) {
-        this.set('storage.s3_endpoint', patch.storage.s3_endpoint);
-      }
-      if (patch.storage.s3_bucket !== undefined) {
-        this.set('storage.s3_bucket', patch.storage.s3_bucket);
-      }
-      if (patch.storage.s3_region !== undefined) {
-        this.set('storage.s3_region', patch.storage.s3_region);
-      }
-      if (patch.storage.s3_access_key_id !== undefined) {
-        this.set('storage.s3_access_key_id', patch.storage.s3_access_key_id);
-      }
-      if (patch.storage.s3_secret_access_key !== undefined) {
-        this.set('storage.s3_secret_access_key', patch.storage.s3_secret_access_key);
-      }
-    }
 
-    return this.getView();
+      const view = this.getView();
+      if (
+        view.feishu.enabled &&
+        view.feishu.issue &&
+        (patch.feishu ||
+          (patch.instance?.public_url !== undefined && !before.issue))
+      ) {
+        throw Errors.validation(view.feishu.issue);
+      }
+      return view;
+    });
   }
 }

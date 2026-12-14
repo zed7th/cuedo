@@ -1,10 +1,21 @@
+import { FeishuPanel, MembersPanel, OidcStatus } from './InstancePanels';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../ui/dialog';
 import { ConnectionsPanel } from './ConnectionsPanel';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import {
   HANDLE_REGEX,
   LLM_PROVIDERS,
   STORAGE_DRIVERS,
   type Actor,
+  type InstanceRole,
   type ActorSummary,
   type ApiToken,
   type AppSettingsView,
@@ -20,6 +31,9 @@ import {
   Copy,
   Cpu,
   HardDrive,
+  Users,
+  SlidersHorizontal,
+  Blocks,
   KeyRound,
   Loader2,
   Terminal,
@@ -29,20 +43,19 @@ import {
 } from 'lucide-react';
 import { AddIcon, AgentIcon, PrivateIcon } from '@/components/ui/WorkspaceIcons';
 import { api, ApiClientError } from '@/lib/api.ts';
-import { copyToClipboard, formatRelativeTime } from '@/lib/format.ts';
+import { copyToClipboard, formatRelativeTime, getActorInitials } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { CustomCheckbox } from '../ui/CustomCheckbox.tsx';
 import { CustomSelect, type SelectOption } from '../ui/CustomSelect.tsx';
 import { Input } from '../ui/input.tsx';
-import { Modal } from '../ui/Modal.tsx';
 import { Separator } from '../ui/separator.tsx';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs.tsx';
 
 interface GlobalSettingsModalProps {
-  open: boolean;
-  startConnections?: boolean;
+  instanceRole: InstanceRole;
+  onRoleChange: (role: InstanceRole) => void;
   currentActor: ActorSummary;
   spaces: SpaceSummary[];
   onClose: () => void;
@@ -50,7 +63,22 @@ interface GlobalSettingsModalProps {
   onNotify: (tone: 'success' | 'error' | 'info', text: string) => void;
 }
 
-type GlobalTab = 'connections' | 'agents' | 'llm' | 'storage';
+const settingsPages = [
+  { value: 'connections', label: '账号与通知', group: '个人设置', icon: <User size={15} /> },
+  { value: 'general', label: '常规与登录', group: '实例管理', icon: <SlidersHorizontal size={15} /> },
+  { value: 'members', label: '成员管理', group: '实例管理', icon: <Users size={15} /> },
+  { value: 'integrations', label: '第三方集成', group: '实例管理', icon: <Blocks size={15} /> },
+  { value: 'storage', label: '附件存储', group: '实例管理', icon: <HardDrive size={15} /> },
+  { value: 'llm', label: '指令解析模型', group: '实例管理', icon: <Cpu size={15} /> },
+  { value: 'agents', label: 'Agent 与令牌', group: '开发者', icon: <AgentIcon size={15} /> },
+] as const;
+type GlobalTab = (typeof settingsPages)[number]['value'];
+export function settingsPagesFor(role: InstanceRole) {
+  return settingsPages.filter(
+    (page) => role === 'admin' || page.value === 'connections' || page.value === 'agents',
+  );
+}
+
 type SnippetTab = 'claude' | 'antigravity' | 'cli';
 
 const LLM_PROVIDER_OPTIONS: SelectOption<LlmProvider>[] = LLM_PROVIDERS.map((p) => ({
@@ -69,10 +97,70 @@ const STORAGE_DRIVER_OPTIONS: SelectOption<StorageDriver>[] = STORAGE_DRIVERS.ma
       : 's3 — S3 / Cloudflare R2 / MinIO（Bun 原生 S3Client + 302 预签名）',
 }));
 
+function SettingsFrame({
+  instanceRole,
+  tab,
+  setTab,
+  onClose,
+  children,
+}: {
+  instanceRole: InstanceRole;
+  tab: GlobalTab;
+  setTab: (value: GlobalTab) => void;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const pages = settingsPagesFor(instanceRole);
+  const page = pages.find((p) => p.value === tab) ?? pages[0]!;
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v) onClose();
+      }}
+    >
+      <DialogContent className="settings-center max-w-[900px]">
+        <div className="settings-nav">
+          <DialogTitle>设置中心</DialogTitle>
+          <DialogDescription className="sr-only">个人账号、实例管理和开发者工具</DialogDescription>
+          <nav aria-label="设置分类">
+            {pages.map((entry, i) => (
+              <div key={entry.value}>
+                {entry.group !== pages[i - 1]?.group && (
+                  <div className="settings-group">{entry.group}</div>
+                )}
+                <Button
+                  variant="ghost"
+                  aria-current={tab === entry.value ? 'page' : undefined}
+                  onClick={() => setTab(entry.value)}
+                >
+                  {entry.icon}
+                  {entry.label}
+                </Button>
+              </div>
+            ))}
+          </nav>
+          <CustomSelect
+            className="small-settings-nav"
+            ariaLabel="设置分类"
+            options={pages}
+            value={page.value}
+            onChange={setTab}
+          />
+        </div>
+        <div className="settings-main">
+          <h2>{page.label}</h2>
+          {children}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** 全局设置弹窗：Agent 与 Scoped Token 一键接入引导、LLM 决策路由配置与测通、实例与存储管理 */
 export function GlobalSettingsModal({
-  open,
-  startConnections,
+  instanceRole,
+  onRoleChange,
   currentActor,
   spaces,
   onClose,
@@ -81,6 +169,7 @@ export function GlobalSettingsModal({
 }: GlobalSettingsModalProps) {
   const [tab, setTab] = useState<GlobalTab>('connections');
 
+  const admin = instanceRole === 'admin';
   // Agent & Token 状态
   const [agents, setAgents] = useState<Actor[]>([]);
   const [tokens, setTokens] = useState<ApiToken[]>([]);
@@ -173,29 +262,17 @@ export function GlobalSettingsModal({
     }
   }, []);
 
-  const prevOpenRef = useRef(false);
   useEffect(() => {
-    const justOpened = open && !prevOpenRef.current;
-    prevOpenRef.current = open;
-    if (!justOpened) return;
-
-    if (startConnections) setTab('connections');
-    setLlmTestResult(null);
-    setSelectedSpaceIds((prev) => {
-      const valid = prev.filter((id) => spacesRef.current.some((s) => s.id === id));
-      if (valid.length > 0) return valid;
-      const first = spacesRef.current[0];
-      return first ? [first.id] : [];
-    });
-  }, [open, startConnections]);
-
-  const settingsNeeded = tab === 'llm' || tab === 'storage';
+    const first = spacesRef.current[0];
+    if (first) setSelectedSpaceIds([first.id]);
+  }, []);
+  const settingsNeeded = admin && ['general', 'integrations', 'llm', 'storage'].includes(tab);
   useEffect(() => {
-    if (open && settingsNeeded) void loadSettings();
-  }, [open, settingsNeeded, loadSettings]);
+    if (settingsNeeded && !settings) void loadSettings();
+  }, [settingsNeeded, settings, loadSettings]);
   useEffect(() => {
-    if (open && tab === 'agents') void loadAgentsAndTokens();
-  }, [open, tab, loadAgentsAndTokens]);
+    if (tab === 'agents') void loadAgentsAndTokens();
+  }, [tab, loadAgentsAndTokens]);
 
   const tokenActorOptions: SelectOption<string>[] = useMemo(
     () => [
@@ -359,16 +436,30 @@ export function GlobalSettingsModal({
     }
   };
 
-  /** 保存实例与存储配置 */
+  async function saveGeneral(e: FormEvent) {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      const result = await api.updateSettings({
+        instance: { name: instanceName.trim() || 'CueDo', public_url: publicUrl.trim() },
+      });
+      setSettings(result);
+      setPublicUrl(result.instance.public_url);
+      setInstanceName(result.instance.name);
+      onNotify('success', '实例设置已保存');
+    } catch (err) {
+      onNotify('error', err instanceof ApiClientError ? err.message : '未能保存实例设置');
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  /** 保存存储配置 */
   const handleSaveStorage = async (e: FormEvent) => {
     e.preventDefault();
     setSavingSettings(true);
     try {
       const updated = await api.updateSettings({
-        instance: {
-          name: instanceName.trim() || 'CueDo',
-          public_url: publicUrl.trim(),
-        },
         storage: {
           driver: storageDriver,
           s3_endpoint: s3Endpoint.trim(),
@@ -381,7 +472,7 @@ export function GlobalSettingsModal({
       setSettings(updated);
       setS3AccessKey('');
       setS3SecretKey('');
-      onNotify('success', '实例与存储配置已保存');
+      onNotify('success', '存储配置已保存');
     } catch (err) {
       onNotify('error', err instanceof ApiClientError ? err.message : '保存配置失败');
     } finally {
@@ -418,44 +509,102 @@ export function GlobalSettingsModal({
   const isEnvLocked = (key: string) => Boolean(settings?.env_overridden[key]);
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="全局设置"
-      subtitle="管理个人账号、通知与团队工具。"
-      maxWidthClass="max-w-3xl"
-    >
-      {/* 顶栏清爽 shadcn Underline Tabs */}
-      <Tabs
-        className="sticky top-0 z-10 bg-[var(--surface-card)]"
-        value={tab}
-        onValueChange={(v) => {
-          if (v === 'connections' || v === 'agents' || v === 'llm' || v === 'storage') setTab(v);
-        }}
-      >
-        <TabsList variant="underline" className="max-w-full overflow-x-auto justify-start">
-          <TabsTrigger value="connections">
-            <User size={15} />
-            账号与通知
-          </TabsTrigger>
-          <TabsTrigger value="agents">
-            <AgentIcon size={15} />
-            <span>Agent 与令牌</span>
-          </TabsTrigger>
-          <TabsTrigger value="llm">
-            <Cpu size={15} strokeWidth={1.85} />
-            <span>指令解析模型</span>
-          </TabsTrigger>
-          <TabsTrigger value="storage">
-            <HardDrive size={15} strokeWidth={1.85} />
-            <span>实例与存储</span>
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+    <SettingsFrame instanceRole={instanceRole} tab={tab} setTab={setTab} onClose={onClose}>
+      <div className="settings-body space-y-5" key={tab}>
+        {tab === 'connections' && (
+          <>
+            <div className="instance-person">
+              <span className="settings-avatar">{getActorInitials(currentActor.name)}</span>
+              <div className="min-w-0 flex-1">
+                <div className="font-medium truncate">{currentActor.name}</div>
+                <span className="text-xs text-[var(--text-muted)]">@{currentActor.handle}</span>
+              </div>
+              <span className="settings-managed">{admin ? '实例管理员' : '实例成员'}</span>
+            </div>
+            <ConnectionsPanel
+              openConfig={
+                admin
+                  ? (provider) => setTab(provider === 'feishu' ? 'integrations' : 'general')
+                  : undefined
+              }
+            />
+          </>
+        )}
+        {admin && tab === 'members' && (
+          <MembersPanel currentId={currentActor.id} onRoleChange={onRoleChange} />
+        )}
+        {settingsNeeded &&
+          !settings &&
+          (loadingSettings ? (
+            <p role="status">正在读取实例配置…</p>
+          ) : (
+            <Button variant="secondary" onClick={() => void loadSettings()}>
+              重新加载
+            </Button>
+          ))}
+        {admin && settings && tab === 'integrations' && (
+          <FeishuPanel
+            settings={settings}
+            onSaved={setSettings}
+            openGeneral={() => setTab('general')}
+            openPersonal={() => setTab('connections')}
+          />
+        )}
+        {admin && settings && tab === 'general' && (
+          <>
+            <form className="admin-section" onSubmit={saveGeneral}>
+              <div className="grid grid-cols-1 gap-3.5">
+                <div>
+                  <label
+                    htmlFor="GlobalSettingsModal-instanceName"
+                    className="block text-[13px] font-medium mb-1 text-[var(--text-secondary)]"
+                  >
+                    实例名称 {isEnvLocked('instance.name') && '（环境变量锁定）'}
+                  </label>
+                  <Input
+                    id="GlobalSettingsModal-instanceName"
+                    disabled={isEnvLocked('instance.name')}
+                    value={instanceName}
+                    onChange={(e) => setInstanceName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="GlobalSettingsModal-publicUrl"
+                    className="block text-[13px] font-medium mb-1 text-[var(--text-secondary)]"
+                  >
+                    外部访问地址 {isEnvLocked('instance.public_url') && '（环境变量锁定）'}
+                  </label>
+                  <Input
+                    id="GlobalSettingsModal-publicUrl"
+                    type="url"
+                    disabled={isEnvLocked('instance.public_url')}
+                    value={publicUrl}
+                    onChange={(e) => setPublicUrl(e.target.value)}
+                    placeholder={window.location.origin}
+                    className="font-seq"
+                  />
+                </div>
+              </div>
 
-      <div className="settings-body p-4 sm:p-6 space-y-6">
-        {/* ================= TAB 1: Agent & Scoped Token 一键接入 ================= */}
-        {tab === 'connections' && <ConnectionsPanel />}
+              <p className="settings-hint">
+                用于邀请、Git 回调和飞书通知。填写浏览器访问的 HTTPS 站点地址，不含子路径。本机可使用
+                HTTP。
+              </p>
+              <Button
+                className="justify-self-end"
+                type="submit"
+                disabled={
+                  savingSettings || (isEnvLocked('instance.name') && isEnvLocked('instance.public_url'))
+                }
+              >
+                保存常规设置
+              </Button>
+            </form>
+            <Separator />
+            <OidcStatus oidc={settings.oidc} />
+          </>
+        )}
         {tab === 'agents' && (
           <>
             {/* 1. 新签发 Token 明文展示 + 三端一键接入精致代码框 */}
@@ -848,182 +997,136 @@ export function GlobalSettingsModal({
           </>
         )}
 
-        {/* ================= TAB 2: LLM 决策路由模型配置 ================= */}
-        {tab === 'llm' && (
+        {/* 指令解析模型 */}
+        {admin && settings && tab === 'llm' && (
           <form onSubmit={handleSaveLlm} className="space-y-4">
             <div className="rounded-xl p-4 text-[12px] leading-relaxed bg-[var(--surface-workspace)] border border-[var(--border-default)] text-[var(--text-secondary)]">
               此配置仅用于兼容 CLI 和 API 指令。网页创建与编辑任务无需配置模型。
             </div>
 
-            {loadingSettings && !settings ? (
-              <div className="py-6 text-center text-[12px] text-[var(--text-muted)]">读取配置中…</div>
-            ) : (
-              <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
-                      <span>模型接口协议</span>
-                      {isEnvLocked('llm.provider') && (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
-                          <PrivateIcon size={10} /> 环境变量锁定
-                        </span>
-                      )}
-                    </label>
-                    <CustomSelect
-                      value={llmProvider}
-                      options={LLM_PROVIDER_OPTIONS}
-                      disabled={isEnvLocked('llm.provider')}
-                      onChange={setLlmProvider}
-                      ariaLabel="LLM 模型接口协议"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
-                      <span>模型名称（Model）</span>
-                      {isEnvLocked('llm.model') && (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
-                          <PrivateIcon size={10} /> 环境变量锁定
-                        </span>
-                      )}
-                    </label>
-                    <Input
-                      disabled={isEnvLocked('llm.model')}
-                      value={llmModel}
-                      onChange={(e) => setLlmModel(e.target.value)}
-                      placeholder="例如 gpt-4o-mini / claude-sonnet-4-20250514"
-                      className="font-seq"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
-                    <span>接口基址（Base URL）</span>
-                    {isEnvLocked('llm.base_url') && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
-                        <PrivateIcon size={10} /> 环境变量锁定
-                      </span>
-                    )}
-                  </label>
-                  <Input
-                    disabled={isEnvLocked('llm.base_url')}
-                    value={llmBaseUrl}
-                    onChange={(e) => setLlmBaseUrl(e.target.value)}
-                    placeholder="https://api.openai.com/v1"
-                    className="font-seq"
-                  />
-                </div>
-
-                <div>
-                  <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
-                    <span>
-                      API Key{' '}
-                      {settings?.llm.has_api_key && (
-                        <span className="font-normal ml-1 text-[var(--done-color)]">
-                          （已配置，留空保持不变）
-                        </span>
-                      )}
-                    </span>
-                    {isEnvLocked('llm.api_key') && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
-                        <PrivateIcon size={10} /> 环境变量锁定
-                      </span>
-                    )}
-                  </label>
-                  <Input
-                    type="password"
-                    disabled={isEnvLocked('llm.api_key')}
-                    value={llmApiKey}
-                    onChange={(e) => setLlmApiKey(e.target.value)}
-                    placeholder={settings?.llm.has_api_key ? '••••••••（输入新 Key 将覆盖）' : 'sk-...'}
-                    className="font-seq"
-                  />
-                </div>
-
-                {llmTestResult && (
-                  <div
-                    className={cn(
-                      'rounded-xl p-3 text-[12px] flex items-start gap-2.5 border',
-                      llmTestResult.ok
-                        ? 'bg-[var(--done-bg)] border-[var(--done-border)] text-[var(--done-color)]'
-                        : 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger-color)]',
-                    )}
-                  >
-                    {llmTestResult.ok ? (
-                      <CheckCircle2 size={14} className="shrink-0 mt-0.5" />
-                    ) : (
-                      <XCircle size={14} className="shrink-0 mt-0.5" />
-                    )}
-                    <div className="space-y-0.5">
-                      <div className="font-medium">
-                        {llmTestResult.ok
-                          ? `连通性测试通过 · ${llmTestResult.model} (${llmTestResult.latency_ms} ms)`
-                          : '连通性测试失败'}
-                      </div>
-                      <div>{llmTestResult.message}</div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between pt-2">
-                  <Button
-                    variant="secondary"
-                    disabled={testingLlm}
-                    onClick={() => void handleTestLlm()}
-                  >
-                    {testingLlm && <Loader2 size={12} className="animate-spin" />}
-                    <span>{testingLlm ? '正在探测…' : '测试连通性'}</span>
-                  </Button>
-
-                  <Button type="submit" disabled={savingSettings}>
-                    {savingSettings ? '保存中…' : '保存模型配置'}
-                  </Button>
-                </div>
-              </>
-            )}
-          </form>
-        )}
-
-        {/* ================= TAB 3: 实例与存储 ================= */}
-        {tab === 'storage' && (
-          <form onSubmit={handleSaveStorage} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label
-                  htmlFor="GlobalSettingsModal-instanceName"
-                  className="block text-[13px] font-medium mb-1 text-[var(--text-secondary)]"
-                >
-                  实例名称
+                <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
+                  <span>模型接口协议</span>
+                  {isEnvLocked('llm.provider') && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
+                      <PrivateIcon size={10} /> 环境变量锁定
+                    </span>
+                  )}
                 </label>
-                <Input
-                  id="GlobalSettingsModal-instanceName"
-                  disabled={isEnvLocked('instance.name')}
-                  value={instanceName}
-                  onChange={(e) => setInstanceName(e.target.value)}
+                <CustomSelect
+                  value={llmProvider}
+                  options={LLM_PROVIDER_OPTIONS}
+                  disabled={isEnvLocked('llm.provider')}
+                  onChange={setLlmProvider}
+                  ariaLabel="LLM 模型接口协议"
                 />
               </div>
+
               <div>
-                <label
-                  htmlFor="GlobalSettingsModal-publicUrl"
-                  className="block text-[13px] font-medium mb-1 text-[var(--text-secondary)]"
-                >
-                  外部访问地址（Public URL）
+                <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
+                  <span>模型名称（Model）</span>
+                  {isEnvLocked('llm.model') && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
+                      <PrivateIcon size={10} /> 环境变量锁定
+                    </span>
+                  )}
                 </label>
                 <Input
-                  id="GlobalSettingsModal-publicUrl"
-                  type="url"
-                  disabled={isEnvLocked('instance.public_url')}
-                  value={publicUrl}
-                  onChange={(e) => setPublicUrl(e.target.value)}
-                  placeholder={window.location.origin}
+                  disabled={isEnvLocked('llm.model')}
+                  value={llmModel}
+                  onChange={(e) => setLlmModel(e.target.value)}
+                  placeholder="例如 gpt-4o-mini / claude-sonnet-4-20250514"
                   className="font-seq"
                 />
               </div>
             </div>
 
-            <Separator />
+            <div>
+              <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
+                <span>接口基址（Base URL）</span>
+                {isEnvLocked('llm.base_url') && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
+                    <PrivateIcon size={10} /> 环境变量锁定
+                  </span>
+                )}
+              </label>
+              <Input
+                disabled={isEnvLocked('llm.base_url')}
+                value={llmBaseUrl}
+                onChange={(e) => setLlmBaseUrl(e.target.value)}
+                placeholder="https://api.openai.com/v1"
+                className="font-seq"
+              />
+            </div>
 
+            <div>
+              <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
+                <span>
+                  API Key{' '}
+                  {settings?.llm.has_api_key && (
+                    <span className="font-normal ml-1 text-[var(--done-color)]">
+                      （已配置，留空保持不变）
+                    </span>
+                  )}
+                </span>
+                {isEnvLocked('llm.api_key') && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
+                    <PrivateIcon size={10} /> 环境变量锁定
+                  </span>
+                )}
+              </label>
+              <Input
+                type="password"
+                disabled={isEnvLocked('llm.api_key')}
+                value={llmApiKey}
+                onChange={(e) => setLlmApiKey(e.target.value)}
+                placeholder={settings?.llm.has_api_key ? '••••••••（输入新 Key 将覆盖）' : 'sk-...'}
+                className="font-seq"
+              />
+            </div>
+
+            {llmTestResult && (
+              <div
+                className={cn(
+                  'rounded-xl p-3 text-[12px] flex items-start gap-2.5 border',
+                  llmTestResult.ok
+                    ? 'bg-[var(--done-bg)] border-[var(--done-border)] text-[var(--done-color)]'
+                    : 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger-color)]',
+                )}
+              >
+                {llmTestResult.ok ? (
+                  <CheckCircle2 size={14} className="shrink-0 mt-0.5" />
+                ) : (
+                  <XCircle size={14} className="shrink-0 mt-0.5" />
+                )}
+                <div className="space-y-0.5">
+                  <div className="font-medium">
+                    {llmTestResult.ok
+                      ? `连通性测试通过 · ${llmTestResult.model} (${llmTestResult.latency_ms} ms)`
+                      : '连通性测试失败'}
+                  </div>
+                  <div>{llmTestResult.message}</div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-2">
+              <Button variant="secondary" disabled={testingLlm} onClick={() => void handleTestLlm()}>
+                {testingLlm && <Loader2 size={12} className="animate-spin" />}
+                <span>{testingLlm ? '正在探测…' : '测试连通性'}</span>
+              </Button>
+
+              <Button type="submit" disabled={savingSettings}>
+                {savingSettings ? '保存中…' : '保存模型配置'}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {/* 附件存储 */}
+        {admin && settings && tab === 'storage' && (
+          <form onSubmit={handleSaveStorage} className="space-y-4">
             <div className="space-y-3">
               <div>
                 <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
@@ -1133,12 +1236,12 @@ export function GlobalSettingsModal({
 
             <div className="flex justify-end pt-2">
               <Button type="submit" disabled={savingSettings}>
-                {savingSettings ? '保存中…' : '保存实例与存储配置'}
+                {savingSettings ? '保存中…' : '保存存储配置'}
               </Button>
             </div>
           </form>
         )}
       </div>
-    </Modal>
+    </SettingsFrame>
   );
 }

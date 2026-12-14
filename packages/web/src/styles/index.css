@@ -2,6 +2,7 @@
 @import './light.css';
 @import './tasks.css' layer(components);
 @import './compose.css' layer(compose);
+@import './settings.css' layer(settings);
 @source not "../../design";
 
 @layer base {

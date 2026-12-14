@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ActorSummary,
+  type InstanceRole,
   type BoardColumn,
   type CueSummary,
   type ItemPriority,
@@ -115,7 +116,7 @@ export function App() {
   const [newTask, setNewTask] = useState<{ slug: string; status: BoardColumn; parent?: number } | null>(
     null,
   );
-  const [connectionSettings, setConnectionSettings] = useState(false);
+  const [instanceRole, setInstanceRole] = useState<InstanceRole>('member');
 
   // Toast 通知队列
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -146,6 +147,7 @@ export function App() {
   const refreshMe = useCallback(async () => {
     const me = await api.me();
     setCurrentActor(me.actor);
+    setInstanceRole(me.instance_role);
     setSpaces(me.spaces);
     setCueSummary(me.cue_summary);
     return me;
@@ -526,7 +528,6 @@ export function App() {
   const handleCloseSpaceSettings = useCallback(() => setSpaceSettingsOpen(false), []);
   const handleCloseGlobalSettings = useCallback(() => {
     setGlobalSettingsOpen(false);
-    setConnectionSettings(false);
   }, []);
   useEffect(() => {
     if (bootState === 'loading') return;
@@ -547,7 +548,6 @@ export function App() {
     };
     notify(key.endsWith('_linked') ? 'success' : 'error', messages[key] ?? '授权未完成，请重试');
     if (bootState === 'ready' && routePage === 'cue') {
-      setConnectionSettings(true);
       setGlobalSettingsOpen(true);
     }
   }, [bootState, routePage, notify]);
@@ -567,6 +567,8 @@ export function App() {
     setGlobalDoingItems([]);
     setGlobalCueItems([]);
     setCurrentActor(null);
+    setInstanceRole('member');
+    setGlobalSettingsOpen(false);
     setSpaces([]);
     setDrawerTarget(null);
     setBootState('unauthenticated');
@@ -712,7 +714,10 @@ export function App() {
       <div className="flex h-dvh overflow-hidden bg-[var(--surface-shell)]">
         <Sidebar
           actor={currentActor}
-          onOpenSettings={() => setGlobalSettingsOpen(true)}
+          onOpenSettings={() => {
+            setGlobalSettingsOpen(true);
+            void refreshMe().catch(() => {});
+          }}
           onLogout={() => void handleLogout()}
           spaces={spaces}
           cueSummary={cueSummary}
@@ -924,16 +929,18 @@ export function App() {
           />
         )}
 
-        {/* 弹窗：全局设置（Agent / Token / LLM / 存储） */}
-        <GlobalSettingsModal
-          open={globalSettingsOpen}
-          startConnections={connectionSettings}
-          currentActor={currentActor}
-          spaces={spaces}
-          onClose={handleCloseGlobalSettings}
-          onActorsChanged={handleActorsChanged}
-          onNotify={notify}
-        />
+        {globalSettingsOpen && (
+          <GlobalSettingsModal
+            key={currentActor.id + instanceRole}
+            instanceRole={instanceRole}
+            onRoleChange={setInstanceRole}
+            currentActor={currentActor}
+            spaces={spaces}
+            onClose={handleCloseGlobalSettings}
+            onActorsChanged={handleActorsChanged}
+            onNotify={notify}
+          />
+        )}
 
         {/* 右上角轻量 Toast 堆叠 */}
         <ToastStack toasts={toasts} onDismiss={dismissToast} />

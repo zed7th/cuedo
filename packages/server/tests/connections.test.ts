@@ -215,6 +215,7 @@ test('OIDC 邀请加入限制空间与次数，禁止覆盖同名用户和移除
   expect(cookie).toBeTruthy();
   expect(await (await reqJson(p.app, '/api/v1/auth/me', { cookie })).json()).toMatchObject({
     actor: { handle: 'zhou' },
+    instance_role: 'member',
     spaces: [{ slug: 'inbox', my_role: 'member' }],
   });
   expect(

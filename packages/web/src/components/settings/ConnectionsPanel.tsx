@@ -12,7 +12,11 @@ const choices = [
   ['assignments', '指派任务给我'],
 ] as const;
 
-export function ConnectionsPanel() {
+export function ConnectionsPanel({
+  openConfig,
+}: {
+  openConfig?: (provider: ConnectionProvider) => void;
+}) {
   const [data, setData] = useState<MyConnections>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -98,12 +102,18 @@ export function ConnectionsPanel() {
               : '绑定已有账号后，可通过团队的身份提供方登录 CueDo。'}
         </p>
         {locked && <p>这是你唯一的登录方式，无法解绑。</p>}
-        {info.issue && <p className="connection-issue">{info.issue} 请联系部署管理员。</p>}
-        {info.callback_url && (
-          <details>
-            <summary className="cursor-pointer">应用回调地址</summary>
-            <code className="select-all break-all">{info.callback_url}</code>
-          </details>
+        {info.issue && (
+          <div className="connection-issue">
+            {info.issue}
+            {!info.linked &&
+              (openConfig ? (
+                <Button size="xs" variant="link" onClick={() => openConfig(provider)}>
+                  {isFeishu ? '配置飞书集成' : '查看登录配置'}
+                </Button>
+              ) : (
+                ' 请联系管理员。'
+              ))}
+          </div>
         )}
         {isFeishu && info.linked && !info.issue && (
           <>

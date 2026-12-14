@@ -5,6 +5,7 @@ import {
   ActorSummarySchema,
   ApiTokenSchema,
   AppSettingsViewSchema,
+  InstanceRoleSchema,
   EventDiffSchema,
   EventSourceSchema,
   EventTypeSchema,
@@ -72,6 +73,7 @@ export const CueSummarySchema = z.object({
 export type CueSummary = z.infer<typeof CueSummarySchema>;
 
 export const AuthMeResponseSchema = z.object({
+  instance_role: InstanceRoleSchema,
   actor: ActorSummarySchema,
   spaces: z.array(SpaceSummarySchema),
   cue_summary: CueSummarySchema,
@@ -363,7 +365,40 @@ export type TestWebhookResponse = z.infer<typeof TestWebhookResponseSchema>;
 
 // --- 系统运行配置更新 ---
 
-export const UpdateAppSettingsRequestSchema = z.object({
+export const InstanceMemberSchema = ActorSummarySchema.pick({
+  id: true,
+  name: true,
+  handle: true,
+}).extend({
+  instance_role: InstanceRoleSchema,
+});
+export const InstanceMembersResponseSchema = z.object({
+  members: z.array(InstanceMemberSchema),
+});
+export type InstanceMembersResponse = z.infer<
+  typeof InstanceMembersResponseSchema
+>;
+export const ChangeInstanceRoleSchema = z.strictObject({
+  instance_role: InstanceRoleSchema,
+});
+export type ChangeInstanceRole = z.infer<typeof ChangeInstanceRoleSchema>;
+
+// 仅接收可从设置中心修改的字段，OIDC 由服务进程的环境变量管理。
+export const UpdateAppSettingsRequestSchema = z.strictObject({
+  feishu: z
+    .strictObject({
+      enabled: z.boolean().optional(),
+      app_id: z.string().trim().max(128).optional(),
+      app_secret: z
+        .string()
+        .trim()
+        .min(1, '请输入新密钥或省略此字段')
+        .max(500)
+        .nullable()
+        .optional(),
+      tenant_key: z.string().trim().max(128).optional(),
+    })
+    .optional(),
   instance: z
     .object({
       name: z.string().trim().min(1).max(80).optional(),

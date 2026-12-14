@@ -89,6 +89,7 @@ export function createAuthRoutes(ctx: AppContext): Hono<AppEnv> {
           handle: input.handle,
           name: input.name,
           kind: 'human',
+          instanceRole:'admin',
           description: null,
           ownerId: null,
           passwordHash,
@@ -173,6 +174,7 @@ export function createAuthRoutes(ctx: AppContext): Hono<AppEnv> {
 
     const resp: AuthMeResponse = {
       actor: auth.actor,
+      instance_role:auth.instanceRole,
       spaces: spaceList,
       cue_summary: cueSummary,
     };
