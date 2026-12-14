@@ -22,7 +22,7 @@ export function DropdownMenuContent({
         sideOffset={sideOffset}
         align={align}
         className={cn(
-          'z-[85] min-w-[9rem] overflow-hidden rounded-lg p-1',
+          'z-[85] min-w-[9rem] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto rounded-lg p-1',
           'bg-[var(--bg-elevated)] text-[var(--text-primary)]',
           'border border-[var(--border-default)] shadow-[var(--shadow-md)] outline-none animate-popover-in',
           className,
@@ -46,7 +46,7 @@ export function DropdownMenuItem({
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
       className={cn(
-        'relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[12px] outline-none transition-colors',
+        'relative flex cursor-pointer select-none items-center justify-between gap-2 min-h-8 rounded-sm px-2 py-1.5 text-[13px] outline-none transition-colors',
         'data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         variant === 'destructive'
           ? 'text-[var(--danger-color)] data-[highlighted]:bg-[var(--danger-bg)]'
@@ -70,7 +70,7 @@ export function DropdownMenuCheckboxItem({
       data-slot="dropdown-menu-checkbox-item"
       checked={checked}
       className={cn(
-        'relative flex cursor-pointer select-none items-center gap-2 rounded-md py-1.5 pl-7 pr-2 text-[12px] text-[var(--text-secondary)] outline-none transition-colors',
+        'relative flex cursor-pointer select-none items-center gap-2 min-h-8 rounded-sm py-1.5 pl-7 pr-2 text-[13px] text-[var(--text-secondary)] outline-none transition-colors',
         'data-[highlighted]:bg-[var(--bg-hover)] data-[highlighted]:text-[var(--text-primary)]',
         'data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         className,
@@ -94,7 +94,7 @@ export function DropdownMenuLabel({
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
-      className={cn('px-2 py-1 text-[11px] font-medium text-[var(--text-muted)]', className)}
+      className={cn('px-2 py-1 text-xs font-medium text-[var(--text-muted)]', className)}
       {...props}
     />
   );

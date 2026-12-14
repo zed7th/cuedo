@@ -28,7 +28,7 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
 
   return (
     <div
-      className="flex items-center gap-2.5 rounded-lg px-3.5 py-2.5 text-[12.5px] font-normal animate-fade-up max-w-sm backdrop-blur-md bg-[var(--bg-glass)] border border-[var(--border-default)] shadow-[var(--shadow-md)] text-[var(--text-primary)]"
+      className="flex items-center gap-2.5 rounded-xl px-4 py-3 text-[13px] font-normal animate-fade-up max-w-sm backdrop-blur-md bg-[var(--bg-glass)] border border-[var(--border-default)] shadow-[var(--shadow-md)] text-[var(--text-primary)]"
     >
       {toast.tone === 'success' ? (
         <CheckCircle2 size={14} className="shrink-0" style={{ color: iconColor }} />
@@ -55,7 +55,7 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
 export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
   if (toasts.length === 0) return null;
   return (
-    <div className="fixed top-[66px] right-6 z-[70] flex flex-col gap-2 pointer-events-none">
+    <div className="fixed top-16 right-3 sm:right-6 max-w-[calc(100vw-24px)] z-[70] flex flex-col gap-2 pointer-events-none">
       {toasts.map((t) => (
         <div key={t.id} className="pointer-events-auto">
           <ToastItem toast={t} onDismiss={onDismiss} />

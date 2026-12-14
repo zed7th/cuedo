@@ -12,6 +12,8 @@ import type { AppEnv } from './middleware/auth.ts';
 import { createActorRoutes } from './routes/actors.ts';
 import { createAttachmentRoutes } from './routes/attachments.ts';
 import { createAuthRoutes } from './routes/auth.ts';
+import { createCommentRoutes } from './routes/comments.ts';
+import { createConnectionRoutes } from './routes/connections.ts';
 import { createCommandRoutes } from './routes/command.ts';
 import { createGitRoutes } from './routes/git.ts';
 import { createItemRoutes } from './routes/items.ts';
@@ -81,9 +83,11 @@ export function createApp(options: CreateAppContextOptions = {}): {
   // 挂载全部 /api/v1 业务路由
   const api = new Hono<AppEnv>();
   api.route('/', createAuthRoutes(ctx));
+  api.route('/', createConnectionRoutes(ctx));
   api.route('/', createSpaceRoutes(ctx));
   api.route('/', createActorRoutes(ctx));
   api.route('/', createItemRoutes(ctx));
+  api.route('/', createCommentRoutes(ctx));
   api.route('/', createCommandRoutes(ctx));
   api.route('/', createAttachmentRoutes(ctx));
   api.route('/', createGitRoutes(ctx));

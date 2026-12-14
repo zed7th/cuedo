@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ActorSummary,
   type BoardColumn,
-  type CommandResponse,
   type CueSummary,
   type ItemPriority,
   type ItemStatus,
@@ -12,11 +11,11 @@ import {
   type SseEvent,
   type UpdateItemRequest,
 } from '@cuedo/shared';
-import { Loader2, RefreshCw, Zap } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import { InvitePage } from './components/auth/InvitePage.tsx';
 import { LoginPage } from './components/auth/LoginPage.tsx';
 import { SetupPage } from './components/auth/SetupPage.tsx';
-import { CommandBar, type CommandPrefill } from './components/command/CommandBar.tsx';
+import { CreateTaskDialog } from './components/space/CreateTaskDialog';
 import { GlobalCueView } from './components/cue/GlobalCueView.tsx';
 import { ItemSnapshotDrawer } from './components/drawer/ItemSnapshotDrawer.tsx';
 import { CreateSpaceModal } from './components/layout/CreateSpaceModal.tsx';
@@ -31,6 +30,7 @@ import {
   type SpaceFilters,
   type SpaceViewMode,
 } from './components/space/SpaceHeader.tsx';
+import { TaskTableView, TableColumnMenu, useTableColumns } from './components/space/TaskTableView';
 import { TodoListView } from './components/space/TodoListView.tsx';
 import { Button } from './components/ui/button.tsx';
 import { ToastStack, type ToastMessage } from './components/ui/Toast.tsx';
@@ -38,7 +38,7 @@ import { TooltipProvider } from './components/ui/tooltip.tsx';
 import { api, ApiClientError } from './lib/api.ts';
 import { useAppRouter } from './lib/router.ts';
 import { connectSseStream, type SseConnectionState } from './lib/sse.ts';
-import { useTheme } from './lib/theme.ts';
+import { Brand } from './components/ui/Brand';
 
 type BootState = 'loading' | 'needs_setup' | 'unauthenticated' | 'ready' | 'error';
 
@@ -48,7 +48,7 @@ const LIST_GROUP_BY_KEY = 'cuedo.space_list_group_by';
 function getInitialViewMode(): SpaceViewMode {
   try {
     const saved = localStorage.getItem(VIEW_MODE_KEY);
-    if (saved === 'board' || saved === 'list') return saved;
+    if (saved === 'board' || saved === 'list' || saved === 'table') return saved;
   } catch {
     // 忽略存储异常
   }
@@ -68,7 +68,6 @@ function getInitialListGroupBy(): ListGroupBy {
 }
 
 export function App() {
-  const { theme, toggleTheme } = useTheme();
   const { route, navigate } = useAppRouter();
 
   // 启动与认证状态
@@ -79,8 +78,9 @@ export function App() {
   const [cueSummary, setCueSummary] = useState<CueSummary>({ cue_count: 0, doing_count: 0 });
   const [allActors, setAllActors] = useState<ActorSummary[]>([]);
 
-  // 全局 ⚡ Cue 我的数据
+  // 全局我的任务数据
   const [globalCueItems, setGlobalCueItems] = useState<ItemWithRelations[]>([]);
+  const [globalTodoItems, setGlobalTodoItems] = useState<ItemWithRelations[]>([]);
   const [globalDoingItems, setGlobalDoingItems] = useState<ItemWithRelations[]>([]);
   const [globalCueLoading, setGlobalCueLoading] = useState(false);
 
@@ -91,10 +91,18 @@ export function App() {
   const [spaceLoading, setSpaceLoading] = useState(false);
   const [filters, setFilters] = useState<SpaceFilters>(EMPTY_FILTERS);
   const [viewMode, setViewMode] = useState<SpaceViewMode>(getInitialViewMode);
+  const table = useTableColumns();
+  const tableMode = viewMode === 'table';
+  const spaceRequest = useRef(0);
   const [listGroupBy, setListGroupBy] = useState<ListGroupBy>(getInitialListGroupBy);
 
   // 右侧活快照抽屉状态（同时支持在 /cue 与 /spaces/:slug 中滑出）
-  const [drawerTarget, setDrawerTarget] = useState<{ spaceKey: string; seq: number } | null>(null);
+  const [drawerTarget, setDrawerTarget] = useState<{
+    spaceKey: string;
+    seq: number;
+    order?: number[];
+  } | null>(null);
+  const [commentsRevision, refreshComments] = useState(0);
   const [drawerMembers, setDrawerMembers] = useState<SpaceMember[]>([]);
   const [drawerRefreshToken, setDrawerRefreshToken] = useState(0);
 
@@ -104,7 +112,10 @@ export function App() {
   const [spaceSettingsOpen, setSpaceSettingsOpen] = useState(false);
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [sseState, setSseState] = useState<SseConnectionState>('disconnected');
-  const [commandPrefill, setCommandPrefill] = useState<CommandPrefill | null>(null);
+  const [newTask, setNewTask] = useState<{ slug: string; status: BoardColumn; parent?: number } | null>(
+    null,
+  );
+  const [connectionSettings, setConnectionSettings] = useState(false);
 
   // Toast 通知队列
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -180,13 +191,14 @@ export function App() {
     void bootstrap();
   }, [bootstrap]);
 
-  /** 加载全局 ⚡ Cue 我的数据 */
+  /** 加载全局我的任务数据 */
   const loadGlobalCue = useCallback(async () => {
     setGlobalCueLoading(true);
     try {
       const res = await api.globalCue();
       setGlobalCueItems(res.cue_items);
       setGlobalDoingItems(res.doing_items);
+      setGlobalTodoItems(res.todo_items ?? []);
     } catch (err) {
       notify('error', err instanceof ApiClientError ? err.message : '加载 Cue 聚合列表失败');
     } finally {
@@ -197,23 +209,34 @@ export function App() {
   /** 加载当前 Space 成员与任务列表 */
   const loadCurrentSpaceData = useCallback(
     async (slug: string, activeFilters: SpaceFilters, silent = false) => {
+      const request = ++spaceRequest.current;
       if (!silent) setSpaceLoading(true);
       try {
-        const [detail, itemsRes] = await Promise.all([
-          api.getSpace(slug),
-          api.listItems(slug, {
-            keyword: activeFilters.keyword.trim() || undefined,
-            tag: activeFilters.tag || undefined,
-            assignee: activeFilters.assignee || undefined,
-            priority: activeFilters.priority || undefined,
-            include_canceled: activeFilters.includeCanceled || undefined,
-            limit: 200,
-          }),
-        ]);
+        const query = {
+          keyword: activeFilters.keyword.trim() || undefined,
+          tag: activeFilters.tag || undefined,
+          assignee: activeFilters.assignee || undefined,
+          priority: activeFilters.priority || undefined,
+          include_canceled: activeFilters.includeCanceled || undefined,
+          limit: 200,
+        };
+        const [detail, itemsRes] = await Promise.all([api.getSpace(slug), api.listItems(slug, query)]);
+        if (request !== spaceRequest.current) return;
+        // 三个视图按同一份完整筛选结果排序，分批读取，忽略旧空间或旧筛选的响应。
+        const byId = new Map(itemsRes.items.map((item) => [item.id, item]));
+        let offset = itemsRes.items.length;
+        while (offset > 0 && offset < itemsRes.total) {
+          const next = await api.listItems(slug, { ...query, offset });
+          if (request !== spaceRequest.current) return;
+          if (!next.items.length) break;
+          for (const item of next.items) byId.set(item.id, item);
+          offset += next.items.length;
+        }
         setSpaceMembers(detail.members);
-        setSpaceItems(itemsRes.items);
+        setSpaceItems([...byId.values()]);
         setSpaceTotal(itemsRes.total);
       } catch (err) {
+        if (request !== spaceRequest.current) return;
         if (err instanceof ApiClientError && (err.status === 403 || err.status === 404)) {
           notify('error', '目标空间不存在或无权访问，已返回 Cue 我的');
           navigate('/cue', { replace: true });
@@ -221,7 +244,7 @@ export function App() {
           notify('error', err instanceof ApiClientError ? err.message : '加载空间任务失败');
         }
       } finally {
-        if (!silent) setSpaceLoading(false);
+        if (request === spaceRequest.current) setSpaceLoading(false);
       }
     },
     [notify, navigate],
@@ -231,8 +254,17 @@ export function App() {
   const routePage = route.page;
   const currentSpaceSlug = route.page === 'space' ? route.slug : null;
   useEffect(() => {
+    spaceRequest.current++;
+    setSpaceItems([]);
+    setSpaceTotal(0);
+    setSpaceMembers([]);
     setFilters(EMPTY_FILTERS);
-    setDrawerTarget(null);
+    const seq = Number(new URLSearchParams(window.location.search).get('item'));
+    setDrawerTarget(
+      currentSpaceSlug && Number.isSafeInteger(seq) && seq > 0
+        ? { spaceKey: currentSpaceSlug, seq }
+        : null,
+    );
   }, [currentSpaceSlug]);
 
   useEffect(() => {
@@ -249,12 +281,21 @@ export function App() {
   // 打开抽屉时加载对应空间成员（用于 /cue 页直接跨空间打开活快照）
   const drawerSpaceKey = drawerTarget?.spaceKey ?? null;
   useEffect(() => {
+    if (!drawerTarget || drawerSpaceKey !== currentSpaceSlug) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('item') && url.searchParams.get('item') !== String(drawerTarget.seq)) {
+      url.searchParams.set('item', String(drawerTarget.seq));
+      window.history.replaceState(window.history.state, '', url);
+    }
+  }, [drawerTarget, drawerSpaceKey, currentSpaceSlug]);
+  useEffect(() => {
     if (!drawerSpaceKey) return;
     if (currentSpaceSlug && drawerSpaceKey === currentSpaceSlug) {
       setDrawerMembers(spaceMembers);
       return;
     }
     let active = true;
+    setDrawerMembers([]);
     api
       .getSpace(drawerSpaceKey)
       .then((detail) => {
@@ -281,7 +322,19 @@ export function App() {
 
     let refreshTimer: number | null = null;
     const scheduleRefresh = (event: SseEvent) => {
-      if (event.event === 'connected' || event.event === 'heartbeat') return;
+      if (event.event === 'connected') {
+        refreshComments((t) => t + 1);
+        return;
+      }
+      if (event.event === 'heartbeat') return;
+      if (event.event === 'item.comment_changed') {
+        if (
+          drawerRef.current?.seq === event.data.item_seq &&
+          [event.data.space_slug, event.data.space_id].includes(drawerRef.current.spaceKey)
+        )
+          refreshComments((t) => t + 1);
+        return;
+      }
 
       // 若抽屉正打开受影响任务，立刻触发抽屉刷新
       if (
@@ -290,7 +343,8 @@ export function App() {
         event.data.item &&
         (drawerRef.current.spaceKey === event.data.space_slug ||
           drawerRef.current.spaceKey === event.data.space_id) &&
-        drawerRef.current.seq === event.data.item.seq
+        (drawerRef.current.seq === event.data.item.seq ||
+          drawerRef.current.seq === event.data.item.parent_seq)
       ) {
         setDrawerRefreshToken((t) => t + 1);
       }
@@ -349,9 +403,7 @@ export function App() {
     const prevSnapshot = spaceItems;
 
     // 乐观更新本地视图
-    setSpaceItems((prev) =>
-      prev.map((it) => (it.id === item.id ? { ...it, ...optimisticPatch } : it)),
-    );
+    setSpaceItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, ...optimisticPatch } : it)));
 
     try {
       const res = await api.updateItem(currentSpaceSlug, item.seq, {
@@ -420,15 +472,21 @@ export function App() {
     );
   };
 
-  /** 全局 ⚡ Cue 我的页面快捷流转（通过 Done / 退回 Todo） */
-  const handleGlobalQuickStatus = async (item: ItemWithRelations, status: 'done' | 'todo') => {
+  /** 全局我的任务页面快捷流转（通过 Done / 退回 Todo） */
+  const handleGlobalQuickStatus = async (
+    item: ItemWithRelations,
+    status: 'done' | 'todo' | 'doing',
+  ) => {
     const spaceKey = item.space_slug ?? item.space_id;
     try {
       await api.updateItem(spaceKey, item.seq, {
         expected_version: item.version,
         status,
       });
-      notify('success', status === 'done' ? `已通过 #${item.seq}` : `已退回 #${item.seq} 到 Todo`);
+      notify(
+        'success',
+        `任务 ${item.seq} ${status === 'doing' ? '已开始' : status === 'todo' ? '已退回待办' : item.status === 'cue' ? '已验收通过' : '已完成'}`,
+      );
       await Promise.all([loadGlobalCue(), refreshMe()]);
       if (drawerTarget && drawerTarget.seq === item.seq) {
         setDrawerRefreshToken((t) => t + 1);
@@ -436,17 +494,6 @@ export function App() {
     } catch (err) {
       notify('error', err instanceof ApiClientError ? err.message : '操作失败');
       void loadGlobalCue();
-    }
-  };
-
-  /** 底部万能输入框执行完毕后刷新列表、红点与抽屉 */
-  const handleCommandExecuted = (_response: CommandResponse) => {
-    if (currentSpaceSlug) {
-      void loadCurrentSpaceData(currentSpaceSlug, filters, true);
-    }
-    void refreshMe().catch(() => {});
-    if (drawerTarget) {
-      setDrawerRefreshToken((t) => t + 1);
     }
   };
 
@@ -463,14 +510,47 @@ export function App() {
   );
 
   // 稳定传递给抽屉与弹窗的回调引用，避免父组件重渲染导致子组件不必要重置
-  const handleCloseDrawer = useCallback(() => setDrawerTarget(null), []);
+  const handleCloseDrawer = useCallback(() => {
+    setDrawerTarget(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('item')) {
+      url.searchParams.delete('item');
+      window.history.replaceState(window.history.state, '', url);
+    }
+  }, []);
   const handleSelectDrawerSeq = useCallback(
     (nextSeq: number) => setDrawerTarget((prev) => (prev ? { ...prev, seq: nextSeq } : null)),
     [],
   );
   const handleCloseCreateSpace = useCallback(() => setCreateSpaceOpen(false), []);
   const handleCloseSpaceSettings = useCallback(() => setSpaceSettingsOpen(false), []);
-  const handleCloseGlobalSettings = useCallback(() => setGlobalSettingsOpen(false), []);
+  const handleCloseGlobalSettings = useCallback(() => {
+    setGlobalSettingsOpen(false);
+    setConnectionSettings(false);
+  }, []);
+  useEffect(() => {
+    if (bootState === 'loading') return;
+    const url = new URL(location.href);
+    const key = url.searchParams.get('connection');
+    if (!key) return;
+    url.searchParams.delete('connection');
+    history.replaceState(history.state, '', url);
+    const messages: Record<string, string> = {
+      expired: '授权已过期，请重新发起',
+      denied: '已取消授权',
+      invalid: '验证失败，请检查服务配置后重试',
+      taken: '该身份已绑定其他账号，或账号名已被占用',
+      invite: '邀请已失效，请联系空间管理员',
+      unlinked: '该身份尚未绑定。请先用密码登录，在账号与通知中绑定，或通过邀请链接加入。',
+      oidc_linked: '已绑定单点登录',
+      feishu_linked: '已绑定飞书，可发送测试消息',
+    };
+    notify(key.endsWith('_linked') ? 'success' : 'error', messages[key] ?? '授权未完成，请重试');
+    if (bootState === 'ready' && routePage === 'cue') {
+      setConnectionSettings(true);
+      setGlobalSettingsOpen(true);
+    }
+  }, [bootState, routePage, notify]);
   const handleActorsChanged = useCallback(() => {
     void refreshActors();
   }, [refreshActors]);
@@ -482,6 +562,10 @@ export function App() {
     } catch {
       // 忽略
     }
+    setNewTask(null);
+    setGlobalTodoItems([]);
+    setGlobalDoingItems([]);
+    setGlobalCueItems([]);
     setCurrentActor(null);
     setSpaces([]);
     setDrawerTarget(null);
@@ -498,24 +582,27 @@ export function App() {
       filters.includeCanceled,
   );
 
-  /** 将示例或列快捷指令注入底部万能输入框并自动聚焦 */
-  const handlePrefillCommand = useCallback((text: string) => {
-    setCommandPrefill({ text, nonce: Date.now() + Math.random() });
-  }, []);
-
-  /** 看板列头 + 按钮快捷新建引导 */
-  const handleQuickCreateInColumn = useCallback(
-    (col: BoardColumn) => {
-      const hintMap: Record<BoardColumn, string> = {
-        todo: '',
-        doing: '开始处理：',
-        cue: 'Cue 确认：',
-        done: '已完成：',
-      };
-      handlePrefillCommand(hintMap[col]);
-    },
-    [handlePrefillCommand],
-  );
+  const openTask = (status: BoardColumn = 'todo', parent?: number) => {
+    const slug = parent ? drawerTarget?.spaceKey : (activeSpace?.slug ?? spaces[0]?.slug);
+    if (slug) setNewTask({ slug, status, parent });
+    else setCreateSpaceOpen(true);
+  };
+  useEffect(() => {
+    if (bootState !== 'ready' || drawerTarget || newTask || routePage === 'invite') return;
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.key !== 'c')
+        return;
+      if (
+        document.querySelector('[role="dialog"],[role="menu"],[role="listbox"]') ||
+        (e.target instanceof Element && e.target.closest('input,textarea,[contenteditable]'))
+      )
+        return;
+      e.preventDefault();
+      openTask();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [bootState, drawerTarget, newTask, routePage, activeSpace, spaces]);
 
   // 当前 Space 已有标签汇总（用于筛选下拉）
   const availableTags = useMemo(() => {
@@ -526,14 +613,7 @@ export function App() {
     return Array.from(set).sort();
   }, [spaceItems]);
 
-  // 当前聚焦在抽屉的任务（传给底部万能输入框作为 focused_item_seq）
-  const focusedItem = useMemo(() => {
-    if (!drawerTarget || !currentSpaceSlug || drawerTarget.spaceKey !== currentSpaceSlug) {
-      return null;
-    }
-    return spaceItems.find((i) => i.seq === drawerTarget.seq) ?? null;
-  }, [drawerTarget, currentSpaceSlug, spaceItems]);
-
+  const TaskRows = tableMode ? TaskTableView : TodoListView;
   const renderContent = () => {
     // ================= 特殊入口路由（邀请页优先于登录态判断） =================
     if (route.page === 'invite') {
@@ -541,8 +621,6 @@ export function App() {
         <>
           <InvitePage
             token={route.token}
-            theme={theme}
-            onToggleTheme={toggleTheme}
             onJoined={async (spaceSlug) => {
               try {
                 await refreshMe();
@@ -568,9 +646,7 @@ export function App() {
     if (bootState === 'loading') {
       return (
         <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[var(--surface-shell)]">
-          <div className="size-10 rounded-xl flex items-center justify-center bg-[var(--accent-bg)] text-[var(--cue-dot)] shadow-[var(--shadow-sm)]">
-            <Zap size={18} className="fill-current" />
-          </div>
+          <Brand />
           <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
             <Loader2 size={13} className="animate-spin" />
             <span>正在连接 CueDo…</span>
@@ -583,9 +659,7 @@ export function App() {
     if (bootState === 'error') {
       return (
         <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center bg-[var(--surface-shell)]">
-          <p className="text-sm font-medium text-[var(--text-primary)]">
-            无法连接到 CueDo 服务端
-          </p>
+          <p className="text-sm font-medium text-[var(--text-primary)]">无法连接到 CueDo 服务端</p>
           <p className="text-xs max-w-sm text-[var(--text-muted)]">{bootError}</p>
           <Button onClick={() => void bootstrap()}>
             <RefreshCw size={13} />
@@ -600,8 +674,6 @@ export function App() {
       return (
         <>
           <SetupPage
-            theme={theme}
-            onToggleTheme={toggleTheme}
             onCompleted={async (initialSpaceSlug) => {
               await refreshMe();
               void refreshActors();
@@ -620,8 +692,6 @@ export function App() {
       return (
         <>
           <LoginPage
-            theme={theme}
-            onToggleTheme={toggleTheme}
             onSuccess={async () => {
               await refreshMe();
               void refreshActors();
@@ -636,41 +706,40 @@ export function App() {
       );
     }
 
-    // ================= 三段式主界面（L0 冷雾灰外框 + L1 嵌入微象牙冷白工作区） =================
-    const activeSidebarPage: 'cue' | 'space' = route.page === 'space' ? 'space' : 'cue';
+    const activeSidebarPage = route.page === 'space' ? 'space' : 'cue';
 
     return (
-      <div className="flex h-screen w-screen overflow-hidden bg-[var(--surface-shell)] text-[var(--text-primary)]">
-        {/* 1. 左侧极简导航栏（融入 L0 外框材质） */}
+      <div className="flex h-dvh overflow-hidden bg-[var(--surface-shell)]">
         <Sidebar
           actor={currentActor}
+          onOpenSettings={() => setGlobalSettingsOpen(true)}
+          onLogout={() => void handleLogout()}
           spaces={spaces}
           cueSummary={cueSummary}
           activePage={activeSidebarPage}
           activeSpaceSlug={activeSpace?.slug ?? currentSpaceSlug ?? undefined}
-          theme={theme}
           sseState={sseState}
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
           onSelectCue={() => navigate('/cue')}
           onSelectSpace={(slug) => navigate(`/spaces/${encodeURIComponent(slug)}`)}
           onCreateSpace={() => setCreateSpaceOpen(true)}
-          onOpenGlobalSettings={() => setGlobalSettingsOpen(true)}
-          onToggleTheme={toggleTheme}
-          onLogout={() => void handleLogout()}
         />
 
-        {/* 2. 中间主工作区（L1 护眼微象牙冷白 #FCFCFD 嵌入面板，桌面端呈现 Linear 经典圆角外框留白） */}
         <main
-          className="flex-1 flex flex-col min-w-0 h-full md:h-[calc(100%-16px)] md:my-2 md:mr-2 md:rounded-[12px] md:border md:border-[var(--border-default)] md:shadow-[var(--shadow-workspace)] relative overflow-hidden bg-[var(--surface-workspace)]"
+          data-detail={Boolean(drawerTarget)}
+          className="workspace-main relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--surface-workspace)] md:border-l md:border-[var(--border-default)]"
         >
           {route.page === 'space' && activeSpace ? (
             <>
               <SpaceHeader
+                onOpenMenu={() => setMobileSidebarOpen(true)}
+                onCreateTask={() => openTask()}
                 space={activeSpace}
                 members={spaceMembers}
                 availableTags={availableTags}
                 viewMode={viewMode}
+                tableControls={<TableColumnMenu {...table} />}
                 listGroupBy={listGroupBy}
                 filters={filters}
                 totalCount={spaceTotal}
@@ -678,17 +747,17 @@ export function App() {
                 onChangeListGroupBy={handleChangeListGroupBy}
                 onChangeFilters={setFilters}
                 onOpenSpaceSettings={() => setSpaceSettingsOpen(true)}
-                onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
               />
 
-              <div className="flex-1 overflow-y-auto px-4 md:px-6">
+              <div className="space-scroll min-h-0 flex-1 overflow-y-auto">
                 {spaceLoading && spaceItems.length === 0 ? (
                   <div className="py-24 flex items-center justify-center gap-2 text-[12.5px] text-[var(--text-muted)]">
                     <Loader2 size={14} className="animate-spin" />
                     <span>正在加载空间任务…</span>
                   </div>
-                ) : viewMode === 'list' ? (
-                  <TodoListView
+                ) : viewMode !== 'board' ? (
+                  <TaskRows
+                    columns={table.columns}
                     items={spaceItems}
                     loading={spaceLoading}
                     isFiltered={isSpaceFiltered}
@@ -700,14 +769,18 @@ export function App() {
                         : null
                     }
                     actorMap={actorMap}
-                    onSelectItem={(item) =>
-                      setDrawerTarget({ spaceKey: activeSpace.slug, seq: item.seq })
+                    onSelectItem={(item, order) =>
+                      setDrawerTarget({
+                        spaceKey: activeSpace.slug,
+                        seq: item.seq,
+                        order: order.map((i) => i.seq),
+                      })
                     }
                     onChangeStatus={handleOptimisticStatusChange}
                     onChangePriority={handleOptimisticPriorityChange}
                     onChangeAssignee={handleOptimisticAssigneeChange}
                     onResetFilters={() => setFilters(EMPTY_FILTERS)}
-                    onSelectExample={handlePrefillCommand}
+                    onCreateTask={() => openTask()}
                   />
                 ) : (
                   <KanbanBoardView
@@ -720,37 +793,31 @@ export function App() {
                         : null
                     }
                     actorMap={actorMap}
-                    onSelectItem={(item) =>
-                      setDrawerTarget({ spaceKey: activeSpace.slug, seq: item.seq })
+                    onSelectItem={(item, order) =>
+                      setDrawerTarget({
+                        spaceKey: activeSpace.slug,
+                        seq: item.seq,
+                        order: order.map((i) => i.seq),
+                      })
                     }
                     onMoveStatus={handleOptimisticStatusChange}
                     onResetFilters={() => setFilters(EMPTY_FILTERS)}
-                    onSelectExample={handlePrefillCommand}
-                    onQuickCreateInColumn={handleQuickCreateInColumn}
+                    onCreateTask={() => openTask()}
+                    onQuickCreateInColumn={openTask}
                   />
                 )}
               </div>
-
-              {/* 底部透明无缝悬浮万能输入框（严格居中于 L1 主工作区内部，抽屉展开时自动让出右侧空间） */}
-              <CommandBar
-                spaceSlug={activeSpace.slug}
-                members={spaceMembers}
-                items={spaceItems}
-                focusedItem={focusedItem}
-                drawerOpen={Boolean(drawerTarget)}
-                prefill={commandPrefill}
-                onCommandExecuted={handleCommandExecuted}
-                onOpenItem={(seq) => setDrawerTarget({ spaceKey: activeSpace.slug, seq })}
-                onNotify={notify}
-              />
             </>
           ) : (
             <GlobalCueView
+              onCreateTask={() => openTask()}
+              onOpenMenu={() => setMobileSidebarOpen(true)}
               cueItems={globalCueItems}
               doingItems={globalDoingItems}
+              todoItems={globalTodoItems}
+              onStart={(item) => handleGlobalQuickStatus(item, 'doing')}
               loading={globalCueLoading}
               actorMap={actorMap}
-              onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
               onRefresh={() => {
                 void loadGlobalCue();
                 void refreshMe().catch(() => {});
@@ -766,6 +833,13 @@ export function App() {
         {/* 3. 右侧滑出活快照抽屉（Living Snapshot Drawer） */}
         {drawerTarget && (
           <ItemSnapshotDrawer
+            currentActorId={currentActor.id}
+            commentsRevision={commentsRevision}
+            onCreateSubtask={() => openTask('todo', drawerTarget.seq)}
+            order={
+              drawerTarget.order ??
+              (drawerTarget.spaceKey === currentSpaceSlug ? spaceItems.map((i) => i.seq) : [])
+            }
             spaceKey={drawerTarget.spaceKey}
             seq={drawerTarget.seq}
             members={drawerMembers}
@@ -778,6 +852,42 @@ export function App() {
           />
         )}
 
+        {newTask && (
+          <CreateTaskDialog
+            spaces={spaces}
+            initialSpace={newTask.slug}
+            initialStatus={newTask.status}
+            defaultAssignee={routePage === 'cue' && !newTask.parent ? currentActor.id : undefined}
+            parent={newTask.parent}
+            initialMembers={
+              newTask.slug === currentSpaceSlug
+                ? spaceMembers
+                : drawerTarget?.spaceKey === newTask.slug
+                  ? drawerMembers
+                  : undefined
+            }
+            onClose={() => setNewTask(null)}
+            onCreated={(slug, item, more) => {
+              notify('success', `已创建任务 ${item.seq} · ${item.title}`);
+              void refreshMe().catch(() => {});
+              if (routePage === 'cue') void loadGlobalCue();
+              if (newTask.parent) setDrawerRefreshToken((t) => t + 1);
+              if (slug === currentSpaceSlug) void loadCurrentSpaceData(slug, filters, true);
+              else if (
+                !newTask.parent &&
+                !more &&
+                !(
+                  routePage === 'cue' &&
+                  (item.status === 'cue'
+                    ? item.cue_to_id === currentActor.id
+                    : (item.status === 'todo' || item.status === 'doing') &&
+                      item.assignee_id === currentActor.id)
+                )
+              )
+                navigate('/spaces/' + encodeURIComponent(slug));
+            }}
+          />
+        )}
         {/* 弹窗：新建 Space */}
         <CreateSpaceModal
           open={createSpaceOpen}
@@ -817,6 +927,7 @@ export function App() {
         {/* 弹窗：全局设置（Agent / Token / LLM / 存储） */}
         <GlobalSettingsModal
           open={globalSettingsOpen}
+          startConnections={connectionSettings}
           currentActor={currentActor}
           spaces={spaces}
           onClose={handleCloseGlobalSettings}

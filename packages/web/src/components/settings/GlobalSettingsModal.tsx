@@ -1,3 +1,4 @@
+import { ConnectionsPanel } from './ConnectionsPanel';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   HANDLE_REGEX,
@@ -14,7 +15,6 @@ import {
   type TestLlmResponse,
 } from '@cuedo/shared';
 import {
-  Bot,
   Check,
   CheckCircle2,
   Copy,
@@ -22,13 +22,12 @@ import {
   HardDrive,
   KeyRound,
   Loader2,
-  Lock,
-  Plus,
   Terminal,
   Trash2,
   User,
   XCircle,
 } from 'lucide-react';
+import { AddIcon, AgentIcon, PrivateIcon } from '@/components/ui/WorkspaceIcons';
 import { api, ApiClientError } from '@/lib/api.ts';
 import { copyToClipboard, formatRelativeTime } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
@@ -43,6 +42,7 @@ import { Tabs, TabsList, TabsTrigger } from '../ui/tabs.tsx';
 
 interface GlobalSettingsModalProps {
   open: boolean;
+  startConnections?: boolean;
   currentActor: ActorSummary;
   spaces: SpaceSummary[];
   onClose: () => void;
@@ -50,7 +50,7 @@ interface GlobalSettingsModalProps {
   onNotify: (tone: 'success' | 'error' | 'info', text: string) => void;
 }
 
-type GlobalTab = 'agents' | 'llm' | 'storage';
+type GlobalTab = 'connections' | 'agents' | 'llm' | 'storage';
 type SnippetTab = 'claude' | 'antigravity' | 'cli';
 
 const LLM_PROVIDER_OPTIONS: SelectOption<LlmProvider>[] = LLM_PROVIDERS.map((p) => ({
@@ -72,13 +72,14 @@ const STORAGE_DRIVER_OPTIONS: SelectOption<StorageDriver>[] = STORAGE_DRIVERS.ma
 /** 全局设置弹窗：Agent 与 Scoped Token 一键接入引导、LLM 决策路由配置与测通、实例与存储管理 */
 export function GlobalSettingsModal({
   open,
+  startConnections,
   currentActor,
   spaces,
   onClose,
   onActorsChanged,
   onNotify,
 }: GlobalSettingsModalProps) {
-  const [tab, setTab] = useState<GlobalTab>('agents');
+  const [tab, setTab] = useState<GlobalTab>('connections');
 
   // Agent & Token 状态
   const [agents, setAgents] = useState<Actor[]>([]);
@@ -139,7 +140,10 @@ export function GlobalSettingsModal({
       setAgents(actorList.filter((a) => a.owner_id === currentActor.id));
       setTokens(tokenList);
     } catch (err) {
-      onNotifyRef.current('error', err instanceof ApiClientError ? err.message : '加载 Agent 与 Token 失败');
+      onNotifyRef.current(
+        'error',
+        err instanceof ApiClientError ? err.message : '加载 Agent 与 Token 失败',
+      );
     } finally {
       setLoadingAgents(false);
     }
@@ -175,6 +179,7 @@ export function GlobalSettingsModal({
     prevOpenRef.current = open;
     if (!justOpened) return;
 
+    if (startConnections) setTab('connections');
     setLlmTestResult(null);
     setSelectedSpaceIds((prev) => {
       const valid = prev.filter((id) => spacesRef.current.some((s) => s.id === id));
@@ -182,9 +187,15 @@ export function GlobalSettingsModal({
       const first = spacesRef.current[0];
       return first ? [first.id] : [];
     });
-    void loadAgentsAndTokens();
-    void loadSettings();
-  }, [open, loadAgentsAndTokens, loadSettings]);
+  }, [open, startConnections]);
+
+  const settingsNeeded = tab === 'llm' || tab === 'storage';
+  useEffect(() => {
+    if (open && settingsNeeded) void loadSettings();
+  }, [open, settingsNeeded, loadSettings]);
+  useEffect(() => {
+    if (open && tab === 'agents') void loadAgentsAndTokens();
+  }, [open, tab, loadAgentsAndTokens]);
 
   const tokenActorOptions: SelectOption<string>[] = useMemo(
     () => [
@@ -198,7 +209,7 @@ export function GlobalSettingsModal({
         value: ag.id,
         label: `${currentActor.name} · ${ag.name}`,
         sublabel: `@${ag.handle}`,
-        icon: <Bot size={12} className="text-[var(--doing-color)]" />,
+        icon: <AgentIcon size={12} className="text-[var(--doing-color)]" />,
       })),
     ],
     [currentActor, agents],
@@ -380,10 +391,9 @@ export function GlobalSettingsModal({
 
   const baseOrigin = (settings?.instance.public_url || window.location.origin).replace(/\/+$/, '');
   const spaceById = new Map(spaces.map((s) => [s.id, s]));
-  const firstAllowedSpace =
-    issuedResult?.token_info.allowed_space_ids?.[0]
-      ? spaceById.get(issuedResult.token_info.allowed_space_ids[0])
-      : spaces[0];
+  const firstAllowedSpace = issuedResult?.token_info.allowed_space_ids?.[0]
+    ? spaceById.get(issuedResult.token_info.allowed_space_ids[0])
+    : spaces[0];
   const defaultSpaceSlug = firstAllowedSpace?.slug ?? 'inbox';
 
   const buildSnippets = (plainToken: string) => ({
@@ -411,35 +421,41 @@ export function GlobalSettingsModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="全局设置与 AI-Native 接入"
-      subtitle="管理外部 Agent 凭证（空间白名单硬隔离）、无状态决策路由模型与自托管存储"
+      title="全局设置"
+      subtitle="管理个人账号、通知与团队工具。"
       maxWidthClass="max-w-3xl"
     >
       {/* 顶栏清爽 shadcn Underline Tabs */}
       <Tabs
+        className="sticky top-0 z-10 bg-[var(--surface-card)]"
         value={tab}
         onValueChange={(v) => {
-          if (v === 'agents' || v === 'llm' || v === 'storage') setTab(v);
+          if (v === 'connections' || v === 'agents' || v === 'llm' || v === 'storage') setTab(v);
         }}
       >
-        <TabsList variant="underline">
+        <TabsList variant="underline" className="max-w-full overflow-x-auto justify-start">
+          <TabsTrigger value="connections">
+            <User size={15} />
+            账号与通知
+          </TabsTrigger>
           <TabsTrigger value="agents">
-            <Bot size={13} strokeWidth={1.85} />
-            <span>Agent & Token 接入</span>
+            <AgentIcon size={15} />
+            <span>Agent 与令牌</span>
           </TabsTrigger>
           <TabsTrigger value="llm">
-            <Cpu size={13} strokeWidth={1.85} />
-            <span>决策路由模型 (LLM)</span>
+            <Cpu size={15} strokeWidth={1.85} />
+            <span>指令解析模型</span>
           </TabsTrigger>
           <TabsTrigger value="storage">
-            <HardDrive size={13} strokeWidth={1.85} />
-            <span>实例与附件存储</span>
+            <HardDrive size={15} strokeWidth={1.85} />
+            <span>实例与存储</span>
           </TabsTrigger>
         </TabsList>
       </Tabs>
 
-      <div className="p-5 space-y-6">
+      <div className="settings-body p-4 sm:p-6 space-y-6">
         {/* ================= TAB 1: Agent & Scoped Token 一键接入 ================= */}
+        {tab === 'connections' && <ConnectionsPanel />}
         {tab === 'agents' && (
           <>
             {/* 1. 新签发 Token 明文展示 + 三端一键接入精致代码框 */}
@@ -447,18 +463,18 @@ export function GlobalSettingsModal({
               <section className="rounded-2xl p-4 space-y-3.5 animate-fade-up bg-[var(--cue-bg)] border border-[var(--cue-border)]">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-[12.5px] font-medium flex items-center gap-1.5 text-[var(--cue-color)]">
+                    <div className="text-sm font-semibold flex items-center gap-1.5 text-[var(--cue-color)]">
                       <KeyRound size={13} />
                       Token「{issuedResult.token_info.name}」已签发（明文仅展示这一次）
                     </div>
-                    <p className="text-[11.5px] mt-0.5 text-[var(--text-secondary)]">
+                    <p className="text-xs mt-0.5 text-[var(--text-secondary)]">
                       已自动生成 Claude Code、Antigravity 与 cuedo CLI 的即拷即用接入命令。
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIssuedResult(null)}
-                    className="text-[11.5px] underline cursor-pointer shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    className="text-xs underline cursor-pointer shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   >
                     我已保存，收起
                   </button>
@@ -491,13 +507,13 @@ export function GlobalSettingsModal({
                       }}
                     >
                       <TabsList variant="segmented">
-                        <TabsTrigger value="claude" className="text-[11px] px-2">
+                        <TabsTrigger value="claude" className="text-xs px-2">
                           Claude Code MCP
                         </TabsTrigger>
-                        <TabsTrigger value="antigravity" className="text-[11px] px-2">
+                        <TabsTrigger value="antigravity" className="text-xs px-2">
                           Antigravity MCP
                         </TabsTrigger>
-                        <TabsTrigger value="cli" className="text-[11px] px-2">
+                        <TabsTrigger value="cli" className="text-xs px-2">
                           cuedo CLI
                         </TabsTrigger>
                       </TabsList>
@@ -524,7 +540,7 @@ export function GlobalSettingsModal({
                     </Button>
                   </div>
 
-                  <pre className="m-0 p-3.5 text-[11.5px] font-seq overflow-x-auto leading-[1.65] text-[var(--text-primary)]">
+                  <pre className="m-0 p-3.5 text-xs font-seq overflow-x-auto leading-[1.65] text-[var(--text-primary)]">
                     <code>{buildSnippets(issuedResult.plain_token)[snippetTab]}</code>
                   </pre>
                 </div>
@@ -534,22 +550,28 @@ export function GlobalSettingsModal({
             {/* 2. 创建归属自己的外部 Agent */}
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-[12.5px] font-medium flex items-center gap-1.5 text-[var(--text-primary)]">
-                  <Bot size={14} className="text-[var(--doing-color)]" />
-                  我的外部 Agent（Claude Code / Antigravity / Codex）
+                <h3 className="text-sm font-semibold flex items-center gap-1.5 text-[var(--text-primary)]">
+                  <AgentIcon size={14} className="text-[var(--doing-color)]" />
+                  我的 AI 助手（Agent）
                 </h3>
-                <span className="text-[11px] text-[var(--text-muted)]">
-                  创建后别忘了在对应「空间设置 → 成员」中拉入
+                <span className="text-xs text-[var(--text-muted)]">
+                  创建后，前往「空间设置 → 成员管理」添加助手。
                 </span>
               </div>
 
               <form
                 onSubmit={handleCreateAgent}
-                className="rounded-xl p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-[var(--bg-subtle)] border border-[var(--border-subtle)]"
+                className="rounded-xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-[var(--surface-workspace)] border border-[var(--border-default)]"
               >
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] mb-1 text-[var(--text-muted)]">@handle</label>
+                  <label
+                    htmlFor="GlobalSettingsModal-agentHandle"
+                    className="block text-xs mb-1 text-[var(--text-muted)]"
+                  >
+                    指派账号（@名称）
+                  </label>
                   <Input
+                    id="GlobalSettingsModal-agentHandle"
                     required
                     value={agentHandle}
                     onChange={(e) => setAgentHandle(e.target.value.toLowerCase())}
@@ -558,8 +580,14 @@ export function GlobalSettingsModal({
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] mb-1 text-[var(--text-muted)]">展示名称</label>
+                  <label
+                    htmlFor="GlobalSettingsModal-agentName"
+                    className="block text-xs mb-1 text-[var(--text-muted)]"
+                  >
+                    展示名称
+                  </label>
                   <Input
+                    id="GlobalSettingsModal-agentName"
                     required
                     value={agentName}
                     onChange={(e) => setAgentName(e.target.value)}
@@ -567,10 +595,14 @@ export function GlobalSettingsModal({
                   />
                 </div>
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] mb-1 text-[var(--text-muted)]">
+                  <label
+                    htmlFor="GlobalSettingsModal-agentDesc"
+                    className="block text-xs mb-1 text-[var(--text-muted)]"
+                  >
                     说明（可选）
                   </label>
                   <Input
+                    id="GlobalSettingsModal-agentDesc"
                     value={agentDesc}
                     onChange={(e) => setAgentDesc(e.target.value)}
                     placeholder="主仓研发 Claude Code"
@@ -578,7 +610,7 @@ export function GlobalSettingsModal({
                 </div>
                 <div className="sm:col-span-2">
                   <Button type="submit" disabled={creatingAgent} className="w-full">
-                    <Plus size={12} />
+                    <AddIcon size={12} />
                     <span>创建</span>
                   </Button>
                 </div>
@@ -608,11 +640,7 @@ export function GlobalSettingsModal({
                               placeholder="简介（可选）"
                             />
                             <div className="flex justify-end gap-1.5">
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                onClick={() => setEditingAgentId(null)}
-                              >
+                              <Button variant="ghost" size="xs" onClick={() => setEditingAgentId(null)}>
                                 取消
                               </Button>
                               <Button size="xs" onClick={() => void handleSaveEditAgent(ag.id)}>
@@ -627,12 +655,12 @@ export function GlobalSettingsModal({
                                 <span className="font-medium text-[var(--text-primary)]">
                                   {currentActor.name} · {ag.name}
                                 </span>
-                                <span className="font-seq text-[11px] text-[var(--text-muted)]">
+                                <span className="font-seq text-xs text-[var(--text-muted)]">
                                   @{ag.handle}
                                 </span>
                               </div>
                               {ag.description && (
-                                <div className="text-[11px] truncate mt-0.5 text-[var(--text-muted)]">
+                                <div className="text-xs truncate mt-0.5 text-[var(--text-muted)]">
                                   {ag.description}
                                 </div>
                               )}
@@ -672,18 +700,18 @@ export function GlobalSettingsModal({
 
             {/* 3. 签发 Scoped API Token */}
             <section className="space-y-3">
-              <h3 className="text-[12.5px] font-medium flex items-center gap-1.5 text-[var(--text-primary)]">
+              <h3 className="text-sm font-semibold flex items-center gap-1.5 text-[var(--text-primary)]">
                 <Terminal size={13.5} className="text-[var(--text-secondary)]" />
-                签发 Scoped API Token（支持 Space 白名单硬隔离）
+                签发访问令牌（API Token）
               </h3>
 
               <form
                 onSubmit={handleIssueToken}
-                className="rounded-xl p-4 space-y-3.5 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]"
+                className="rounded-xl p-4 space-y-3.5 bg-[var(--surface-workspace)] border border-[var(--border-default)]"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
+                    <label className="block text-xs mb-1 text-[var(--text-muted)]">
                       绑定身份（自己或名下 Agent）
                     </label>
                     <CustomSelect
@@ -694,10 +722,14 @@ export function GlobalSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
-                      Token 备注名
+                    <label
+                      htmlFor="GlobalSettingsModal-tokenName"
+                      className="block text-xs mb-1 text-[var(--text-muted)]"
+                    >
+                      令牌名称
                     </label>
                     <Input
+                      id="GlobalSettingsModal-tokenName"
                       required
                       value={tokenName}
                       onChange={(e) => setTokenName(e.target.value)}
@@ -711,7 +743,8 @@ export function GlobalSettingsModal({
                   <CustomCheckbox
                     checked={restrictSpaces}
                     onChange={setRestrictSpaces}
-                    label="限定允许访问的 Space 白名单（推荐，防止外部 Agent 越权）"
+                    label="只允许访问选中的空间（推荐）"
+                    description="不勾选时，令牌可访问该身份加入的所有空间。"
                   />
 
                   {restrictSpaces && (
@@ -721,6 +754,7 @@ export function GlobalSettingsModal({
                         return (
                           <button
                             key={sp.id}
+                            aria-pressed={checked}
                             type="button"
                             onClick={() => {
                               setSelectedSpaceIds((prev) =>
@@ -746,7 +780,7 @@ export function GlobalSettingsModal({
                 <div className="flex justify-end">
                   <Button type="submit" disabled={issuingToken}>
                     <KeyRound size={12} />
-                    <span>{issuingToken ? '签发中…' : '签发 Token 并生成接入命令'}</span>
+                    <span>{issuingToken ? '签发中…' : '签发令牌并生成接入命令'}</span>
                   </Button>
                 </div>
               </form>
@@ -770,16 +804,16 @@ export function GlobalSettingsModal({
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-medium text-[var(--text-primary)]">{tk.name}</span>
-                          <Badge variant="secondary" className="font-seq text-[11px]">
+                          <Badge variant="secondary" className="font-seq text-xs">
                             {tk.token_prefix}…
                           </Badge>
                           {tk.actor && (
-                            <span className="font-seq text-[11px] text-[var(--text-muted)]">
+                            <span className="font-seq text-xs text-[var(--text-muted)]">
                               @{tk.actor.handle}
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 flex-wrap text-[11px] text-[var(--text-muted)]">
+                        <div className="flex items-center gap-2 flex-wrap text-xs text-[var(--text-muted)]">
                           {tk.allowed_space_ids === null ? (
                             <span>权限：全部可见空间</span>
                           ) : (
@@ -792,7 +826,8 @@ export function GlobalSettingsModal({
                           )}
                           <span>·</span>
                           <span>
-                            最近使用：{tk.last_used_at ? formatRelativeTime(tk.last_used_at) : '尚未使用'}
+                            最近使用：
+                            {tk.last_used_at ? formatRelativeTime(tk.last_used_at) : '尚未使用'}
                           </span>
                         </div>
                       </div>
@@ -816,12 +851,8 @@ export function GlobalSettingsModal({
         {/* ================= TAB 2: LLM 决策路由模型配置 ================= */}
         {tab === 'llm' && (
           <form onSubmit={handleSaveLlm} className="space-y-4">
-            <div className="rounded-xl p-3.5 text-[12px] leading-relaxed bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
-              CueDo 内置仅有一个
-              <strong className="font-medium text-[var(--text-primary)]">
-                极轻、无状态决策路由模型
-              </strong>
-              ，用于将底部万能输入框的自然语言与多模态截图路由为 6 个正交动作。不配置 API Key 时自动走确定性规则降级，不阻断正常使用。
+            <div className="rounded-xl p-4 text-[12px] leading-relaxed bg-[var(--surface-workspace)] border border-[var(--border-default)] text-[var(--text-secondary)]">
+              此配置仅用于兼容 CLI 和 API 指令。网页创建与编辑任务无需配置模型。
             </div>
 
             {loadingSettings && !settings ? (
@@ -830,11 +861,11 @@ export function GlobalSettingsModal({
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="flex items-center justify-between text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
-                      <span>Provider 协议</span>
+                    <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
+                      <span>模型接口协议</span>
                       {isEnvLocked('llm.provider') && (
-                        <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--cue-color)]">
-                          <Lock size={10} /> 环境变量锁定
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
+                          <PrivateIcon size={10} /> 环境变量锁定
                         </span>
                       )}
                     </label>
@@ -843,16 +874,16 @@ export function GlobalSettingsModal({
                       options={LLM_PROVIDER_OPTIONS}
                       disabled={isEnvLocked('llm.provider')}
                       onChange={setLlmProvider}
-                      ariaLabel="LLM Provider 协议"
+                      ariaLabel="LLM 模型接口协议"
                     />
                   </div>
 
                   <div>
-                    <label className="flex items-center justify-between text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
+                    <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
                       <span>模型名称（Model）</span>
                       {isEnvLocked('llm.model') && (
-                        <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--cue-color)]">
-                          <Lock size={10} /> 环境变量锁定
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
+                          <PrivateIcon size={10} /> 环境变量锁定
                         </span>
                       )}
                     </label>
@@ -867,11 +898,11 @@ export function GlobalSettingsModal({
                 </div>
 
                 <div>
-                  <label className="flex items-center justify-between text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
+                  <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
                     <span>接口基址（Base URL）</span>
                     {isEnvLocked('llm.base_url') && (
-                      <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--cue-color)]">
-                        <Lock size={10} /> 环境变量锁定
+                      <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
+                        <PrivateIcon size={10} /> 环境变量锁定
                       </span>
                     )}
                   </label>
@@ -885,7 +916,7 @@ export function GlobalSettingsModal({
                 </div>
 
                 <div>
-                  <label className="flex items-center justify-between text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
+                  <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
                     <span>
                       API Key{' '}
                       {settings?.llm.has_api_key && (
@@ -895,8 +926,8 @@ export function GlobalSettingsModal({
                       )}
                     </span>
                     {isEnvLocked('llm.api_key') && (
-                      <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--cue-color)]">
-                        <Lock size={10} /> 环境变量锁定
+                      <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
+                        <PrivateIcon size={10} /> 环境变量锁定
                       </span>
                     )}
                   </label>
@@ -954,25 +985,33 @@ export function GlobalSettingsModal({
           </form>
         )}
 
-        {/* ================= TAB 3: 实例与附件存储 ================= */}
+        {/* ================= TAB 3: 实例与存储 ================= */}
         {tab === 'storage' && (
           <form onSubmit={handleSaveStorage} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
+                <label
+                  htmlFor="GlobalSettingsModal-instanceName"
+                  className="block text-[13px] font-medium mb-1 text-[var(--text-secondary)]"
+                >
                   实例名称
                 </label>
                 <Input
+                  id="GlobalSettingsModal-instanceName"
                   disabled={isEnvLocked('instance.name')}
                   value={instanceName}
                   onChange={(e) => setInstanceName(e.target.value)}
                 />
               </div>
               <div>
-                <label className="block text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
+                <label
+                  htmlFor="GlobalSettingsModal-publicUrl"
+                  className="block text-[13px] font-medium mb-1 text-[var(--text-secondary)]"
+                >
                   外部访问地址（Public URL）
                 </label>
                 <Input
+                  id="GlobalSettingsModal-publicUrl"
                   type="url"
                   disabled={isEnvLocked('instance.public_url')}
                   value={publicUrl}
@@ -987,11 +1026,11 @@ export function GlobalSettingsModal({
 
             <div className="space-y-3">
               <div>
-                <label className="flex items-center justify-between text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
-                  <span>附件存储驱动（BlobStore）</span>
+                <label className="flex items-center justify-between text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
+                  <span>附件保存位置</span>
                   {isEnvLocked('storage.driver') && (
-                    <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--cue-color)]">
-                      <Lock size={10} /> 环境变量锁定
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--cue-color)]">
+                      <PrivateIcon size={10} /> 环境变量锁定
                     </span>
                   )}
                 </label>
@@ -1005,12 +1044,16 @@ export function GlobalSettingsModal({
               </div>
 
               {storageDriver === 's3' && (
-                <div className="rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+                <div className="rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[var(--surface-workspace)] border border-[var(--border-default)]">
                   <div className="sm:col-span-2">
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
+                    <label
+                      htmlFor="GlobalSettingsModal-s3Endpoint"
+                      className="block text-xs mb-1 text-[var(--text-muted)]"
+                    >
                       S3 Endpoint
                     </label>
                     <Input
+                      id="GlobalSettingsModal-s3Endpoint"
                       disabled={isEnvLocked('storage.s3_endpoint')}
                       value={s3Endpoint}
                       onChange={(e) => setS3Endpoint(e.target.value)}
@@ -1019,8 +1062,14 @@ export function GlobalSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">Bucket</label>
+                    <label
+                      htmlFor="GlobalSettingsModal-s3Bucket"
+                      className="block text-xs mb-1 text-[var(--text-muted)]"
+                    >
+                      Bucket
+                    </label>
                     <Input
+                      id="GlobalSettingsModal-s3Bucket"
                       disabled={isEnvLocked('storage.s3_bucket')}
                       value={s3Bucket}
                       onChange={(e) => setS3Bucket(e.target.value)}
@@ -1029,8 +1078,14 @@ export function GlobalSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">Region</label>
+                    <label
+                      htmlFor="GlobalSettingsModal-s3Region"
+                      className="block text-xs mb-1 text-[var(--text-muted)]"
+                    >
+                      Region
+                    </label>
                     <Input
+                      id="GlobalSettingsModal-s3Region"
                       disabled={isEnvLocked('storage.s3_region')}
                       value={s3Region}
                       onChange={(e) => setS3Region(e.target.value)}
@@ -1039,10 +1094,14 @@ export function GlobalSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
+                    <label
+                      htmlFor="GlobalSettingsModal-s3AccessKey"
+                      className="block text-xs mb-1 text-[var(--text-muted)]"
+                    >
                       Access Key ID {settings?.storage.has_s3_credentials ? '（已配置）' : ''}
                     </label>
                     <Input
+                      id="GlobalSettingsModal-s3AccessKey"
                       type="password"
                       disabled={isEnvLocked('storage.s3_access_key_id')}
                       value={s3AccessKey}
@@ -1052,10 +1111,14 @@ export function GlobalSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
+                    <label
+                      htmlFor="GlobalSettingsModal-s3SecretKey"
+                      className="block text-xs mb-1 text-[var(--text-muted)]"
+                    >
                       Secret Access Key {settings?.storage.has_s3_credentials ? '（已配置）' : ''}
                     </label>
                     <Input
+                      id="GlobalSettingsModal-s3SecretKey"
                       type="password"
                       disabled={isEnvLocked('storage.s3_secret_access_key')}
                       value={s3SecretKey}

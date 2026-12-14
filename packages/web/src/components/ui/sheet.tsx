@@ -15,7 +15,7 @@ export function SheetOverlay({
   return (
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
-      className={cn('fixed inset-0 z-40 bg-[var(--bg-overlay)] backdrop-blur-[3px]', className)}
+      className={cn('fixed inset-0 z-40 bg-[var(--bg-overlay)] backdrop-blur-[6px]', className)}
       {...props}
     />
   );
@@ -43,7 +43,7 @@ export function SheetContent({
           side === 'right' &&
             'inset-y-0 right-0 w-full sm:w-[490px] lg:w-[520px] border-l border-[var(--border-subtle)] shadow-[var(--shadow-drawer)] animate-drawer-in',
           side === 'left' &&
-            'inset-y-0 left-0 w-[236px] border-r border-[var(--border-subtle)] shadow-[var(--shadow-md)]',
+            'inset-y-0 left-0 w-[min(280px,90vw)] rounded-r-2xl border-r border-[var(--border-subtle)] shadow-[var(--shadow-md)]',
           className,
         )}
         {...props}

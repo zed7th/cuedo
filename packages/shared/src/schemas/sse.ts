@@ -81,6 +81,15 @@ export const SseItemRevertedEventSchema = z.object({
   }),
 });
 
+export const SseCommentChangedEventSchema = z.object({
+  event: z.literal('item.comment_changed'),
+  data: z.object({
+    space_id: z.string(),
+    space_slug: SlugSchema,
+    item_seq: z.number().int().positive(),
+  }),
+});
+
 export const SseSpaceUpdatedEventSchema = z.object({
   event: z.literal('space.updated'),
   data: z.object({
@@ -103,6 +112,7 @@ export const SseEventSchema = z.discriminatedUnion('event', [
   SseItemStatusChangedEventSchema,
   SseItemCuedEventSchema,
   SseItemRevertedEventSchema,
+  SseCommentChangedEventSchema,
   SseSpaceUpdatedEventSchema,
   SseSpaceMemberChangedEventSchema,
 ]);

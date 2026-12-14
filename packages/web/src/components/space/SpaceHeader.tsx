@@ -1,28 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { ITEM_PRIORITIES, type ItemPriority, type SpaceMember, type SpaceSummary } from '@cuedo/shared';
+import { Check, ChevronDown, User, X } from 'lucide-react';
 import {
-  ITEM_PRIORITIES,
-  type ItemPriority,
-  type SpaceMember,
-  type SpaceSummary,
-} from '@cuedo/shared';
-import {
-  Bot,
-  Check,
-  ChevronDown,
-  Columns3,
-  Hash,
-  Layers,
-  ListFilter,
-  ListTodo,
-  Lock,
-  Menu,
-  MoreHorizontal,
-  Search,
-  User,
-  X,
-} from 'lucide-react';
+  AddIcon,
+  AgentIcon,
+  BoardViewIcon,
+  FilterIcon,
+  GroupIcon,
+  ListViewIcon,
+  TableViewIcon,
+  PrivateIcon,
+  ProjectIcon,
+  SearchIcon,
+  SettingsIcon,
+} from '@/components/ui/WorkspaceIcons';
 import { PRIORITY_META } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
+import { NavigationButton } from '../layout/Sidebar';
 import { Button } from '../ui/button.tsx';
 import { CustomCheckbox } from '../ui/CustomCheckbox.tsx';
 import { CustomSelect, type SelectOption } from '../ui/CustomSelect.tsx';
@@ -39,7 +33,7 @@ import { Separator } from '../ui/separator.tsx';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip.tsx';
 
-export type SpaceViewMode = 'list' | 'board';
+export type SpaceViewMode = 'list' | 'board' | 'table';
 
 /** 列表视图 4 种分组模式 */
 export type ListGroupBy = 'status' | 'priority' | 'assignee' | 'none';
@@ -52,26 +46,26 @@ export const LIST_GROUP_OPTIONS: ReadonlyArray<{
 }> = [
   {
     value: 'status',
-    buttonLabel: '分组: 状态',
+    buttonLabel: '按状态分组',
     label: '按状态',
-    hint: '待接球 / 进行中 / 待办 / 已完成',
+    hint: 'Cue 待验收或决策 / 进行中 / 待办 / 已完成',
   },
   {
     value: 'priority',
-    buttonLabel: '分组: 分级',
-    label: '按分级',
+    buttonLabel: '按优先级分组',
+    label: '按优先级',
     hint: 'P0 紧急 → P3 低（周会排期）',
   },
   {
     value: 'assignee',
-    buttonLabel: '分组: 负责人',
+    buttonLabel: '按负责人分组',
     label: '按负责人',
     hint: '按成员 / Agent 与未指派分组',
   },
   {
     value: 'none',
-    buttonLabel: '平铺',
-    label: '平铺',
+    buttonLabel: '不分组',
+    label: '不分组',
     hint: '不分组，配合列头自由排序',
   },
 ];
@@ -97,6 +91,7 @@ interface SpaceHeaderProps {
   members: SpaceMember[];
   availableTags: string[];
   viewMode: SpaceViewMode;
+  tableControls?: ReactNode;
   listGroupBy: ListGroupBy;
   filters: SpaceFilters;
   totalCount: number;
@@ -104,28 +99,26 @@ interface SpaceHeaderProps {
   onChangeListGroupBy: (mode: ListGroupBy) => void;
   onChangeFilters: (next: SpaceFilters) => void;
   onOpenSpaceSettings: () => void;
-  onOpenMobileSidebar: () => void;
+  onOpenMenu: () => void;
+  onCreateTask: () => void;
 }
 
-/**
- * Space 极简 52px 单行顶栏（Linear Light-First + shadcn/ui Popover / Tabs）
- * - 左侧：干净空间标题与等宽计数
- * - 右侧：可展开搜索胶囊、Popover 筛选浮层、Segmented Tabs 视图切换（列表/看板）、空间设置入口
- * - 平时 0 筛选横条占位；仅在有激活筛选条件时按需展示轻盈 Filter Pill
- */
+/** 宽屏共用一行工具栏，窄屏分行显示。 */
 export function SpaceHeader({
   space,
   members,
   availableTags,
   viewMode,
+  tableControls,
   listGroupBy,
   filters,
   totalCount,
   onChangeViewMode,
   onChangeListGroupBy,
   onChangeFilters,
+  onOpenMenu,
+  onCreateTask,
   onOpenSpaceSettings,
-  onOpenMobileSidebar,
 }: SpaceHeaderProps) {
   const [searchOpen, setSearchOpen] = useState(Boolean(filters.keyword));
   const [filterOpen, setFilterOpen] = useState(false);
@@ -161,7 +154,7 @@ export function SpaceHeader({
         sublabel: `@${m.actor.handle}`,
         icon:
           m.actor.kind === 'agent' ? (
-            <Bot size={12} className="text-[var(--doing-color)]" />
+            <AgentIcon size={12} className="text-[var(--doing-color)]" />
           ) : (
             <User size={12} className="text-[var(--text-muted)]" />
           ),
@@ -172,7 +165,7 @@ export function SpaceHeader({
 
   const priorityOptions: SelectOption<ItemPriority | ''>[] = useMemo(
     () => [
-      { value: '', label: '全部分级' },
+      { value: '', label: '全部优先级' },
       ...ITEM_PRIORITIES.map((p) => ({
         value: p,
         label: PRIORITY_META[p].shortLabel,
@@ -183,23 +176,15 @@ export function SpaceHeader({
     [],
   );
 
-  const activeGroupOption = useMemo(
-    () =>
-      LIST_GROUP_OPTIONS.find((opt) => opt.value === listGroupBy) ?? {
-        value: 'status' as const,
-        buttonLabel: '分组: 状态',
-        label: '按状态',
-        hint: '待接球 / 进行中 / 待办 / 已完成',
-      },
-    [listGroupBy],
-  );
+  const activeGroupOption =
+    LIST_GROUP_OPTIONS.find((opt) => opt.value === listGroupBy) ?? LIST_GROUP_OPTIONS[0]!;
 
   const tagOptions: SelectOption<string>[] = useMemo(
     () => [
       { value: '', label: '全部标签' },
       ...availableTags.map((t) => ({
         value: t,
-        label: `#${t}`,
+        label: t,
       })),
     ],
     [availableTags],
@@ -213,94 +198,47 @@ export function SpaceHeader({
   }, [filters.assignee, members]);
 
   return (
-    <header className="shrink-0 z-20 bg-[var(--surface-workspace)] border-b border-[var(--border-subtle)]">
-      {/* 唯一一行极简 52px Header */}
-      <div className="flex items-center justify-between gap-3 px-4 md:px-6 h-[52px]">
-        {/* 左侧：干净标题与等宽计数 */}
-        <div className="flex items-center gap-2 min-w-0">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onOpenMobileSidebar}
-            className="md:hidden shrink-0"
-            aria-label="打开导航栏"
+    <header className="space-header shrink-0 z-20">
+      <div className="project-toolbar">
+        <div className="project-heading">
+          <NavigationButton onClick={onOpenMenu} />
+          <span
+            className="hidden md:inline text-[var(--text-muted)]"
+            title={isPrivate ? '个人空间' : '共享空间'}
           >
-            <Menu size={16} />
-          </Button>
-
-          <span className="shrink-0 text-[var(--text-muted)]">
-            {isPrivate ? (
-              <Lock size={13.5} strokeWidth={1.8} />
-            ) : (
-              <Hash size={14} strokeWidth={1.8} />
-            )}
+            {isPrivate ? <PrivateIcon size={15} /> : <ProjectIcon size={16} />}
           </span>
-
-          <h1 className="text-[14px] font-medium tracking-[-0.015em] truncate text-[var(--text-primary)]">
+          <h1 className="truncate text-[15px] font-semibold" title={space.name}>
             {space.name}
           </h1>
-
-          {totalCount > 0 && (
-            <span className="font-seq text-[12px] shrink-0 select-none text-[var(--text-muted)]">
-              {totalCount}
-            </span>
-          )}
+          <span className="project-count">{totalCount} 项</span>
         </div>
-
-        {/* 右侧：可展开搜索胶囊 + Popover 筛选 + Segmented Tabs 视图切换 + 空间设置 */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {searchOpen ? (
-            <div className="relative flex items-center h-7 w-[170px] sm:w-[208px] rounded-[7px] bg-[var(--surface-card)] border border-[var(--border-default)] shadow-[var(--shadow-xs)] focus-within:border-[var(--ring-border)] focus-within:ring-[3px] focus-within:ring-[var(--ring-focus)] transition-all">
-              <Search
-                size={12.5}
-                className="absolute left-2.5 pointer-events-none text-[var(--text-muted)]"
-              />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={filters.keyword}
-                onChange={(e) => onChangeFilters({ ...filters, keyword: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    onChangeFilters({ ...filters, keyword: '' });
-                    setSearchOpen(false);
-                  }
-                }}
-                onBlur={() => {
-                  if (!filters.keyword.trim()) setSearchOpen(false);
-                }}
-                placeholder="搜索任务…"
-                className="w-full h-full bg-transparent border-0 outline-none pl-7 pr-6 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-              />
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  onChangeFilters({ ...filters, keyword: '' });
-                  setSearchOpen(false);
-                }}
-                aria-label="关闭搜索"
-                className="absolute right-1.5 p-0.5 rounded cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              >
-                <X size={11.5} />
-              </button>
-            </div>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => setSearchOpen(true)}
-                  aria-label="搜索当前空间"
-                >
-                  <Search size={14} strokeWidth={1.85} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">搜索当前空间</TooltipContent>
-            </Tooltip>
-          )}
-
+        <div className="project-views">
+          {/* shadcn Segmented Tabs 视图切换（列表 / 看板 / 表格） */}
+          <Tabs
+            value={viewMode}
+            onValueChange={(v) => {
+              if (v === 'list' || v === 'board' || v === 'table') onChangeViewMode(v);
+            }}
+          >
+            <TabsList variant="segmented" aria-label="任务视图" className="h-[30px] gap-0.5">
+              <TabsTrigger className="rounded-md px-2.5 text-xs" value="list">
+                <ListViewIcon size={14} />
+                <span>列表</span>
+              </TabsTrigger>
+              <TabsTrigger className="rounded-md px-2.5 text-xs" value="board">
+                <BoardViewIcon size={14} />
+                <span>看板</span>
+              </TabsTrigger>
+              <TabsTrigger className="rounded-md px-2.5 text-xs" value="table">
+                <TableViewIcon size={14} />
+                <span>表格</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+        <div className="project-filters">
+          {viewMode === 'table' && tableControls}
           {/* 列表视图专属：自解释分组切换下拉（位于「筛选」左侧） */}
           {viewMode === 'list' && (
             <DropdownMenu>
@@ -308,11 +246,11 @@ export function SpaceHeader({
                 <Button
                   variant={listGroupBy !== 'status' ? 'secondary' : 'ghost'}
                   size="sm"
-                  className="gap-1.5 px-2 text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
+                  className="gap-1 px-2 rounded-md text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
                   aria-label={`切换列表分组方式，当前：${activeGroupOption.buttonLabel}`}
                 >
-                  <Layers size={13} strokeWidth={1.85} />
-                  <span className="hidden sm:inline">{activeGroupOption.buttonLabel}</span>
+                  <GroupIcon className="tool-icon" size={14} />
+                  <span>{activeGroupOption.buttonLabel}</span>
                   <ChevronDown size={11.5} className="opacity-60" />
                 </Button>
               </DropdownMenuTrigger>
@@ -334,11 +272,11 @@ export function SpaceHeader({
                         <span className="text-[12px] font-medium text-[var(--text-primary)] leading-tight">
                           {opt.label}
                         </span>
-                        <span className="text-[11px] text-[var(--text-muted)] leading-snug mt-0.5">
+                        <span className="text-xs text-[var(--text-muted)] leading-snug mt-0.5">
                           {opt.hint}
                         </span>
                       </span>
-                      {active && <Check size={13} className="shrink-0 text-[var(--text-primary)]" />}
+                      {active && <Check size={15} className="shrink-0 text-[var(--text-primary)]" />}
                     </DropdownMenuItem>
                   );
                 })}
@@ -350,16 +288,16 @@ export function SpaceHeader({
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <PopoverTrigger asChild>
               <Button
-                variant={activeFilterCount > 0 ? 'secondary' : 'ghost'}
+                variant="outline"
                 size="sm"
                 className={cn(
-                  'gap-1.5 px-2',
+                  'gap-1 px-2 rounded-md',
                   filterOpen && 'bg-[var(--bg-hover)] text-[var(--text-primary)]',
                 )}
                 aria-label="筛选任务"
               >
-                <ListFilter size={13.5} strokeWidth={1.85} />
-                <span className="hidden sm:inline">筛选</span>
+                <FilterIcon className="tool-icon" size={14} />
+                <span>筛选</span>
                 {activeFilterCount > 0 && (
                   <span className="font-seq text-[10px] font-medium size-4 rounded-full inline-flex items-center justify-center leading-none bg-[var(--accent-bg)] text-[var(--accent-fg)]">
                     {activeFilterCount}
@@ -368,16 +306,14 @@ export function SpaceHeader({
               </Button>
             </PopoverTrigger>
 
-            <PopoverContent align="end" className="w-[268px] space-y-3">
+            <PopoverContent align="end" className="w-[300px] space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[11.5px] font-medium text-[var(--text-primary)]">
-                  筛选条件
-                </span>
+                <span className="text-sm font-medium text-[var(--text-primary)]">筛选条件</span>
                 {hasAnyFilter && (
                   <button
                     type="button"
                     onClick={() => onChangeFilters(EMPTY_FILTERS)}
-                    className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+                    className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
                   >
                     重置全部
                   </button>
@@ -386,7 +322,7 @@ export function SpaceHeader({
 
               <div className="space-y-2.5">
                 <div>
-                  <div className="text-[11px] mb-1 text-[var(--text-muted)]">负责人</div>
+                  <div className="text-xs mb-1 text-[var(--text-muted)]">负责人</div>
                   <CustomSelect
                     value={filters.assignee}
                     options={assigneeOptions}
@@ -396,18 +332,18 @@ export function SpaceHeader({
                 </div>
 
                 <div>
-                  <div className="text-[11px] mb-1 text-[var(--text-muted)]">问题分级</div>
+                  <div className="text-xs mb-1 text-[var(--text-muted)]">优先级</div>
                   <CustomSelect
                     value={filters.priority}
                     options={priorityOptions}
                     onChange={(val) => onChangeFilters({ ...filters, priority: val })}
                     minMenuWidth={240}
-                    ariaLabel="按问题分级筛选"
+                    ariaLabel="按优先级筛选"
                   />
                 </div>
 
                 <div>
-                  <div className="text-[11px] mb-1 text-[var(--text-muted)]">标签</div>
+                  <div className="text-xs mb-1 text-[var(--text-muted)]">标签</div>
                   <CustomSelect
                     value={filters.tag}
                     options={tagOptions}
@@ -421,55 +357,98 @@ export function SpaceHeader({
 
               <CustomCheckbox
                 checked={filters.includeCanceled}
-                onChange={(checked) =>
-                  onChangeFilters({ ...filters, includeCanceled: checked })
-                }
+                onChange={(checked) => onChangeFilters({ ...filters, includeCanceled: checked })}
                 label="显示已取消的任务"
               />
             </PopoverContent>
           </Popover>
-
-          <Separator orientation="vertical" className="hidden sm:block h-3.5 mx-1" />
-
-          {/* shadcn Segmented Tabs 视图切换（列表 / 看板） */}
-          <Tabs
-            value={viewMode}
-            onValueChange={(v) => {
-              if (v === 'list' || v === 'board') onChangeViewMode(v);
-            }}
-          >
-            <TabsList variant="segmented">
-              <TabsTrigger value="list">
-                <ListTodo size={12.5} strokeWidth={1.9} />
-                <span className="hidden sm:inline">列表</span>
-              </TabsTrigger>
-              <TabsTrigger value="board">
-                <Columns3 size={12.5} strokeWidth={1.9} />
-                <span className="hidden sm:inline">看板</span>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          {/* 空间设置图标 */}
+        </div>
+        <div className="project-actions">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon-sm"
-                onClick={onOpenSpaceSettings}
-                aria-label="空间设置"
+                size="sm"
+                onClick={() => {
+                  setSearchOpen(true);
+                  searchInputRef.current?.focus();
+                }}
+                aria-expanded={searchOpen}
+                aria-label="搜索当前空间"
               >
-                <MoreHorizontal size={15} />
+                <SearchIcon size={15} />
+                搜索
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom">空间设置（成员 / 邀请 / Git / Webhook）</TooltipContent>
+            <TooltipContent>按关键词搜索当前空间</TooltipContent>
           </Tooltip>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onOpenSpaceSettings}
+            aria-label="空间设置"
+            title="空间设置、成员与集成"
+          >
+            <SettingsIcon size={15} />
+            <span>
+              <span className="setting-long">空间</span>设置
+            </span>
+          </Button>
+          <Button
+            size="sm"
+            onClick={onCreateTask}
+            aria-haspopup="dialog"
+            aria-keyshortcuts="c"
+            title="新建任务（C）"
+          >
+            <AddIcon size={15} />
+            新建任务
+          </Button>
         </div>
       </div>
-
+      {searchOpen && (
+        <div className="project-search">
+          <div className="relative flex items-center h-8 w-full rounded-lg bg-[var(--surface-card)] border border-[var(--border-default)] shadow-[var(--shadow-xs)] focus-within:border-[var(--ring-border)] focus-within:ring-[3px] focus-within:ring-[var(--ring-focus)] transition-all">
+            <SearchIcon
+              size={12.5}
+              className="absolute left-2.5 pointer-events-none text-[var(--text-muted)]"
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={filters.keyword}
+              onChange={(e) => onChangeFilters({ ...filters, keyword: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  onChangeFilters({ ...filters, keyword: '' });
+                  setSearchOpen(false);
+                }
+              }}
+              onBlur={() => {
+                if (!filters.keyword.trim()) setSearchOpen(false);
+              }}
+              aria-label="搜索任务"
+              placeholder="按任务名称、编号或关键词搜索…"
+              className="min-w-0 w-full h-full bg-transparent border-0 outline-none pl-7 pr-6 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            />
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onChangeFilters({ ...filters, keyword: '' });
+                setSearchOpen(false);
+              }}
+              aria-label="关闭搜索"
+              className="absolute right-1.5 p-0.5 rounded cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
       {/* 仅当有激活筛选条件时按需浮现精致小 Filter Pill，平时 0 占位 */}
       {hasAnyFilter && (
-        <div className="flex items-center flex-wrap gap-1.5 px-4 md:px-6 py-1.5 text-[11.5px] bg-[var(--surface-workspace)] border-t border-[var(--border-subtle)]">
+        <div className="flex items-center flex-wrap gap-1.5 pb-2 text-xs">
           {filters.keyword && (
             <FilterPill
               label={`搜索：${filters.keyword}`}
@@ -487,13 +466,13 @@ export function SpaceHeader({
           )}
           {filters.priority && (
             <FilterPill
-              label={`分级：${PRIORITY_META[filters.priority].shortLabel}`}
+              label={`优先级：${PRIORITY_META[filters.priority].shortLabel}`}
               onRemove={() => onChangeFilters({ ...filters, priority: '' })}
             />
           )}
           {filters.tag && (
             <FilterPill
-              label={`标签：#${filters.tag}`}
+              label={`标签：${filters.tag}`}
               onRemove={() => onChangeFilters({ ...filters, tag: '' })}
             />
           )}
@@ -524,8 +503,8 @@ export function SpaceHeader({
 /** 精致轻盈的激活筛选小药丸 */
 function FilterPill({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full pl-2.5 pr-1.5 py-[2px] text-[11.5px] bg-[var(--surface-card)] border border-[var(--border-default)] text-[var(--text-secondary)] shadow-[var(--shadow-xs)]">
-      <span>{label}</span>
+    <span className="inline-flex items-center gap-1 rounded-full pl-2.5 pr-1.5 py-[2px] max-w-full text-xs bg-[var(--surface-card)] border border-[var(--border-default)] text-[var(--text-secondary)] shadow-[var(--shadow-xs)]">
+      <span className="truncate">{label}</span>
       <button
         type="button"
         onClick={onRemove}

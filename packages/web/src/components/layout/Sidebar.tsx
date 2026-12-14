@@ -1,23 +1,11 @@
 import type { ActorSummary, CueSummary, SpaceSummary } from '@cuedo/shared';
-import {
-  Hash,
-  Lock,
-  LogOut,
-  Moon,
-  Plus,
-  Settings,
-  Sun,
-  X,
-  Zap,
-} from 'lucide-react';
-import { getActorInitials } from '@/lib/format.ts';
-import type { SseConnectionState } from '@/lib/sse.ts';
-import type { ThemeMode } from '@/lib/theme.ts';
-import { cn } from '@/lib/utils.ts';
-import { Button } from '../ui/button.tsx';
-import { Separator } from '../ui/separator.tsx';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../ui/sheet.tsx';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip.tsx';
+import { LogOut, X } from 'lucide-react';
+import { AddIcon, MyTasksIcon, NavigationIcon, PrivateIcon, ProjectIcon, SettingsIcon } from '@/components/ui/WorkspaceIcons';
+import type { SseConnectionState } from '@/lib/sse';
+import { getActorInitials } from '@/lib/format';
+import { Brand } from '../ui/Brand';
+import { Button } from '../ui/button';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../ui/sheet';
 
 interface SidebarProps {
   actor: ActorSummary;
@@ -25,299 +13,159 @@ interface SidebarProps {
   cueSummary: CueSummary;
   activePage: 'cue' | 'space';
   activeSpaceSlug?: string;
-  theme: ThemeMode;
   sseState: SseConnectionState;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onSelectCue: () => void;
   onSelectSpace: (slug: string) => void;
   onCreateSpace: () => void;
-  onOpenGlobalSettings: () => void;
-  onToggleTheme: () => void;
+  onOpenSettings: () => void;
   onLogout: () => void;
 }
 
-/** 左侧极简导航栏（融入 Linear L0 冷雾灰外框，桌面端固定 228px，移动端使用 shadcn Sheet 抽屉） */
+export function NavigationButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="md:hidden px-1.5 shrink-0"
+      aria-label="打开空间导航"
+      onClick={onClick}
+    >
+      <NavigationIcon size={16} />
+      空间
+    </Button>
+  );
+}
+
 export function Sidebar({
   actor,
   spaces,
   cueSummary,
   activePage,
   activeSpaceSlug,
-  theme,
   sseState,
   mobileOpen,
   onCloseMobile,
   onSelectCue,
   onSelectSpace,
   onCreateSpace,
-  onOpenGlobalSettings,
-  onToggleTheme,
+  onOpenSettings,
   onLogout,
 }: SidebarProps) {
-  const isCueActive = activePage === 'cue';
+  function navigate(action: () => void) {
+    onCloseMobile();
+    action();
+  }
 
-  const renderSidebarBody = (isMobileDrawer: boolean) => (
-    <aside
-      className={cn(
-        'flex flex-col h-full w-[228px] select-none shrink-0 bg-[var(--surface-shell)]',
-        isMobileDrawer && 'w-full',
-      )}
-    >
-      {/* 顶部极简品牌头（52px） */}
-      <div className="flex items-center justify-between px-3.5 h-[52px] shrink-0">
+  const body = (mobile: boolean) => (
+    <aside aria-label="工作区导航" className="project-sidebar">
+      <div className="flex h-[var(--toolbar-height)] items-center justify-between px-2.5 shrink-0">
         <button
           type="button"
-          onClick={() => {
-            onSelectCue();
-            if (isMobileDrawer) onCloseMobile();
-          }}
-          className="flex items-center gap-2 cursor-pointer group rounded-md px-1 py-1 -ml-1 transition-colors focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]"
+          className="flex cursor-pointer"
+          aria-label="CueDo，返回我的任务"
+          onClick={() => navigate(onSelectCue)}
         >
-          <span className="size-[22px] rounded-[6px] flex items-center justify-center shrink-0 bg-[var(--accent-bg)] text-[var(--cue-dot)] shadow-[var(--shadow-xs)] transition-transform duration-150 group-hover:scale-[1.04]">
-            <Zap size={12} className="fill-current" />
-          </span>
-          <span className="text-[14px] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
-            CueDo
-          </span>
+          <Brand compact />
         </button>
-
-        {/* 仅移动端抽屉内部渲染关闭按钮，彻底杜绝桌面端 DOM 泄露 */}
-        {isMobileDrawer && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onCloseMobile}
-            aria-label="关闭侧栏"
-          >
-            <X size={15} />
+        {mobile && (
+          <Button variant="ghost" size="icon" aria-label="关闭侧栏" onClick={onCloseMobile}>
+            <X size={17} />
           </Button>
         )}
       </div>
 
-      {/* 全局唯一收口：Cue 我的 */}
-      <div className="px-2.5 pt-0.5 pb-3 shrink-0">
-        <button
-          type="button"
-          onClick={() => {
-            onSelectCue();
-            if (isMobileDrawer) onCloseMobile();
-          }}
-          className={cn(
-            'w-full h-8 flex items-center justify-between gap-2 rounded-[7px] px-2.5 text-[13px] transition-all cursor-pointer',
-            'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]',
-            isCueActive
-              ? 'bg-[var(--surface-card)] text-[var(--text-primary)] font-medium shadow-[var(--shadow-card)]'
-              : 'bg-transparent text-[var(--text-secondary)] font-normal hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
-          )}
-        >
-          <span className="flex items-center gap-2 min-w-0">
-            <Zap
-              size={13.5}
-              strokeWidth={1.9}
-              className="shrink-0"
-              style={{
-                color:
-                  cueSummary.cue_count > 0
-                    ? 'var(--cue-dot)'
-                    : isCueActive
-                      ? 'var(--text-primary)'
-                      : 'var(--text-muted)',
-                fill: cueSummary.cue_count > 0 ? 'var(--cue-dot)' : 'none',
-              }}
-            />
-            <span className="truncate">Cue 我的</span>
-          </span>
+      <button
+        type="button"
+        className="nav-entry"
+        aria-current={activePage === 'cue' ? 'page' : undefined}
+        onClick={() => navigate(onSelectCue)}
+      >
+        <MyTasksIcon size={17} />
+        我的任务
+        {cueSummary.cue_count > 0 ? (
+          <span className="nav-cue" title="待我验收或决策">{cueSummary.cue_count} Cue</span>
+        ) : (
+          cueSummary.doing_count > 0 && (
+            <span className="nav-count">{cueSummary.doing_count} 进行中</span>
+          )
+        )}
+      </button>
 
-          <span className="flex items-center gap-1 shrink-0">
-            {cueSummary.cue_count > 0 ? (
-              <span
-                title={`${cueSummary.cue_count} 项待你接球`}
-                className="font-seq text-[10.5px] font-medium px-1.5 py-[2px] rounded-full leading-none min-w-[18px] text-center bg-[var(--cue-bg-strong)] text-[var(--cue-color)]"
-              >
-                {cueSummary.cue_count}
-              </span>
-            ) : cueSummary.doing_count > 0 ? (
-              <span
-                title={`${cueSummary.doing_count} 项推进中`}
-                className="font-seq text-[11px] text-[var(--text-muted)]"
-              >
-                {cueSummary.doing_count}
-              </span>
-            ) : null}
-          </span>
-        </button>
-      </div>
-
-      {/* SPACES 分组头 */}
-      <div className="flex items-center justify-between px-4 pt-1 pb-1.5 shrink-0">
-        <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
-          Spaces
-        </span>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={onCreateSpace}
-              className="size-5"
-              aria-label="新建 Space"
-            >
-              <Plus size={13} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="right">新建 Space</TooltipContent>
-        </Tooltip>
-      </div>
-
-      {/* Space 列表 */}
-      <nav className="flex-1 overflow-y-auto px-2.5 space-y-0.5 pb-3">
+      <h2 className="mt-5 mb-1.5 px-2.5 text-xs font-medium text-[var(--text-muted)]">项目空间</h2>
+      <nav className="min-h-0 flex-1 overflow-y-auto pb-2 space-y-0.5" aria-label="项目空间">
         {spaces.map((space) => {
-          const isActive = activePage === 'space' && activeSpaceSlug === space.slug;
-          const isPrivate = space.member_count <= 1;
-
+          const personal = space.member_count <= 1;
           return (
             <button
               key={space.id}
               type="button"
-              onClick={() => {
-                onSelectSpace(space.slug);
-                if (isMobileDrawer) onCloseMobile();
-              }}
-              className={cn(
-                'w-full h-8 flex items-center justify-between gap-2 rounded-[7px] px-2.5 text-[13px] transition-all cursor-pointer group',
-                'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]',
-                isActive
-                  ? 'bg-[var(--surface-card)] text-[var(--text-primary)] font-medium shadow-[var(--shadow-card)]'
-                  : 'bg-transparent text-[var(--text-secondary)] font-normal hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
-              )}
+              className="nav-entry"
+              aria-current={
+                activePage === 'space' && activeSpaceSlug === space.slug ? 'page' : undefined
+              }
+              title={
+                space.name +
+                ' · ' +
+                (personal ? '个人空间' : space.member_count + ' 名成员') +
+                ' · ' +
+                space.active_count +
+                ' 项未完成'
+              }
+              onClick={() => navigate(() => onSelectSpace(space.slug))}
             >
-              <span className="flex items-center gap-2 min-w-0">
-                {isPrivate ? (
-                  <Lock
-                    size={12.5}
-                    strokeWidth={1.8}
-                    className={cn(
-                      'shrink-0',
-                      isActive ? 'text-[var(--text-secondary)]' : 'text-[var(--text-muted)]',
-                    )}
-                  />
-                ) : (
-                  <Hash
-                    size={13}
-                    strokeWidth={1.8}
-                    className={cn(
-                      'shrink-0',
-                      isActive ? 'text-[var(--text-secondary)]' : 'text-[var(--text-muted)]',
-                    )}
-                  />
-                )}
-                <span className="truncate">{space.name}</span>
-              </span>
-
-              <span className="flex items-center gap-1.5 shrink-0">
-                {space.cue_count > 0 ? (
-                  <span
-                    title={`${space.cue_count} 条待处理 Cue`}
-                    className="inline-flex items-center gap-1 font-seq text-[10.5px] font-medium px-1.5 py-[2px] rounded-full leading-none bg-[var(--cue-bg-strong)] text-[var(--cue-color)]"
-                  >
-                    <span className="size-1.5 rounded-full bg-[var(--cue-dot)]" />
-                    {space.cue_count}
-                  </span>
-                ) : space.active_count > 0 ? (
-                  <span className="font-seq text-[11px] text-[var(--text-muted)]">
-                    {space.active_count}
-                  </span>
-                ) : null}
-              </span>
+              {personal ? (
+                <PrivateIcon size={15} aria-label="个人空间" />
+              ) : (
+                <ProjectIcon size={16} aria-label="共享空间" />
+              )}
+              <span className="truncate">{space.name}</span>
+              {space.cue_count > 0 ? (
+                <span className="nav-cue" title="待验收或决策">{space.cue_count} Cue</span>
+              ) : (
+                space.active_count > 0 && <span className="nav-count">{space.active_count} 未完成</span>
+              )}
             </button>
           );
         })}
-
-        <button
-          type="button"
-          onClick={onCreateSpace}
-          className="w-full h-8 flex items-center gap-2 rounded-[7px] px-2.5 text-[12.5px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] transition-colors cursor-pointer mt-1"
-        >
-          <Plus size={12.5} className="shrink-0" />
-          <span>新建 Space</span>
+        <button type="button" className="nav-entry" onClick={() => navigate(onCreateSpace)}>
+          <AddIcon size={16} />
+          新建空间
         </button>
       </nav>
 
-      {/* 仅在实时同步断线重连时低调提示，正常连接时 0 视觉噪音 */}
       {sseState === 'reconnecting' && (
-        <div className="mx-3 mb-2 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] bg-[var(--cue-bg)] text-[var(--cue-color)] border border-[var(--cue-border)]">
-          <span className="size-1.5 rounded-full cue-dot-pulse shrink-0 bg-[var(--cue-dot)]" />
-          <span className="truncate">实时同步重连中…</span>
-        </div>
+        <p role="status" className="p-2 text-xs text-[var(--cue-color)]">
+          正在恢复实时同步…
+        </p>
       )}
-
-      <Separator className="mx-3 w-auto" />
-
-      {/* 底部个人区：紧凑优雅的一行 */}
-      <div className="px-3 py-2.5 shrink-0">
-        <div className="flex items-center justify-between gap-1.5">
-          <div
-            title={`${actor.name} (@${actor.handle})`}
-            className="flex items-center gap-2 min-w-0 flex-1"
+      <div className="border-t border-[var(--control-border)] pt-2 shrink-0">
+        <button className="nav-entry" type="button" onClick={() => navigate(onOpenSettings)}>
+          <SettingsIcon size={16} />
+          全局设置
+        </button>
+        <div className="flex items-center gap-2 pl-2 py-2">
+          <span className="grid place-items-center rounded-full size-7 shrink-0 text-xs font-medium bg-[var(--surface-view-selected)]">
+            {getActorInitials(actor.name)}
+          </span>
+          <span
+            className="truncate text-[13px] font-medium"
+            title={actor.name + ' (@' + actor.handle + ')'}
           >
-            <span className="size-6 rounded-full flex items-center justify-center text-[10.5px] font-medium shrink-0 bg-[var(--surface-card)] text-[var(--text-primary)] border border-[var(--border-default)] shadow-[var(--shadow-xs)]">
-              {getActorInitials(actor.name)}
-            </span>
-            <span className="text-[12.5px] font-medium truncate text-[var(--text-primary)]">
-              {actor.name}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-0.5 shrink-0">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={onToggleTheme}
-                  aria-label={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
-                >
-                  {theme === 'light' ? <Moon size={13.5} /> : <Sun size={13.5} />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top">
-                {theme === 'light' ? '切换深色模式' : '切换浅色模式'}
-              </TooltipContent>
-            </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => {
-                    onOpenGlobalSettings();
-                    if (isMobileDrawer) onCloseMobile();
-                  }}
-                  aria-label="全局设置"
-                >
-                  <Settings size={13.5} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top">全局设置（Agent / Token / LLM）</TooltipContent>
-            </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={onLogout}
-                  aria-label="退出登录"
-                  className="hover:text-[var(--danger-color)]"
-                >
-                  <LogOut size={13.5} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top">退出登录</TooltipContent>
-            </Tooltip>
-          </div>
+            {actor.name}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto px-2 hover:text-[var(--danger-color)]"
+            aria-label="退出登录"
+            title="退出登录"
+            onClick={() => navigate(onLogout)}
+          >
+            <LogOut size={14} />
+            退出
+          </Button>
         </div>
       </div>
     </aside>
@@ -325,20 +173,17 @@ export function Sidebar({
 
   return (
     <>
-      {/* 桌面端常驻侧栏（绝不渲染移动端关闭按钮） */}
-      <div className="hidden md:flex h-full shrink-0">{renderSidebarBody(false)}</div>
-
-      {/* 移动端抽屉（仅 mobileOpen 时由 shadcn Sheet 挂载） */}
+      <div className="hidden md:flex shrink-0 w-[clamp(200px,17vw,238px)]">{body(false)}</div>
       <Sheet
         open={mobileOpen}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) onCloseMobile();
+        onOpenChange={(open) => {
+          if (!open) onCloseMobile();
         }}
       >
-        <SheetContent side="left" className="p-0 md:hidden bg-[var(--surface-shell)]">
+        <SheetContent side="left" className="p-0 bg-[var(--surface-shell)]">
           <SheetTitle className="sr-only">导航栏</SheetTitle>
-          <SheetDescription className="sr-only">切换 Space 与全局设置</SheetDescription>
-          {renderSidebarBody(true)}
+          <SheetDescription className="sr-only">切换空间、查看我的任务或管理账号</SheetDescription>
+          {body(true)}
         </SheetContent>
       </Sheet>
     </>

@@ -72,16 +72,20 @@ export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalP
     <Modal
       open={open}
       onClose={onClose}
-      title="新建 Space"
-      subtitle="Space 默认仅自己可见，随时可邀请人类成员或挂载外部 Agent。"
+      title="新建空间"
+      subtitle="每个空间管理一组任务。默认只有你能看到，可随时邀请成员或 Agent。"
       maxWidthClass="max-w-md"
     >
-      <form onSubmit={handleSubmit} className="p-5 space-y-4">
+      <form onSubmit={handleSubmit} className="p-6 space-y-5">
         <div>
-          <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
+          <label
+            htmlFor="CreateSpaceModal-name"
+            className="block text-[13px] font-medium mb-1.5 text-[var(--text-secondary)]"
+          >
             空间名称
           </label>
           <Input
+            id="CreateSpaceModal-name"
             inputSize="lg"
             required
             autoFocus
@@ -93,14 +97,18 @@ export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalP
         </div>
 
         <div>
-          <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
-            短标识（Slug，用于 URL / CLI / MCP）
+          <label
+            className="block text-[13px] font-medium mb-1.5 text-[var(--text-secondary)]"
+            htmlFor="space-address"
+          >
+            空间地址标识（也用于 CLI 和 MCP）
           </label>
           <div className="flex items-center gap-1.5">
             <span className="text-[12px] font-seq text-[var(--text-muted)]">/spaces/</span>
             <Input
               inputSize="lg"
               maxLength={48}
+              id="space-address"
               value={slug}
               onChange={(e) => {
                 setSlugTouched(true);
@@ -113,7 +121,7 @@ export function CreateSpaceModal({ open, onClose, onCreated }: CreateSpaceModalP
         </div>
 
         <div>
-          <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
+          <label className="block text-[13px] font-medium mb-1.5 text-[var(--text-secondary)]">
             简介（可选）
           </label>
           <Textarea

@@ -52,10 +52,10 @@ export function CustomCheckbox({
           )}
         >
           {label && (
-            <span className="block text-[12.5px] text-[var(--text-primary)]">{label}</span>
+            <span className="block text-[13px] text-[var(--text-primary)]">{label}</span>
           )}
           {description && (
-            <span className="block text-[11px] mt-0.5 text-[var(--text-muted)]">
+            <span className="block text-xs mt-0.5 text-[var(--text-muted)]">
               {description}
             </span>
           )}

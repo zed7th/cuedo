@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import {
   ACTIVE_ITEM_STATUSES,
@@ -493,7 +493,12 @@ export class ItemService {
     const rawRows = this.db
       .select()
       .from(items)
-      .where(inArray(items.spaceId, [...spaceIds]))
+      .where(
+        and(
+          inArray(items.spaceId, [...spaceIds]),
+          query.parent_seq === undefined ? undefined : eq(items.parentSeq, query.parent_seq),
+        ),
+      )
       .all();
 
     // 预先解析 assignee / cue_to handle 筛选
@@ -625,13 +630,13 @@ export class ItemService {
     }));
   }
 
-  /** 顶部全局收口：跨有权空间聚合正在 Cue 我的任务与我的 Doing 任务 */
+  /** 顶部全局收口：跨有权空间聚合待我验收的任务、我负责的进行中和待办任务 */
   getGlobalCue(
     actorId: string,
     effectiveSpaceIds: readonly string[],
   ): GlobalCueResponse {
     if (effectiveSpaceIds.length === 0) {
-      return { cue_items: [], doing_items: [] };
+      return { cue_items: [], doing_items: [],todo_items:[] };
     }
 
     const candidateRows = this.db
@@ -640,7 +645,7 @@ export class ItemService {
       .where(
         and(
           inArray(items.spaceId, [...effectiveSpaceIds]),
-          inArray(items.status, ['cue', 'doing']),
+          or(eq(items.status,'cue'),and(eq(items.assigneeId,actorId),inArray(items.status,['doing','todo']))),
         ),
       )
       .all();
@@ -655,23 +660,13 @@ export class ItemService {
         actorId,
       ),
     );
-    const doingRows = candidateRows.filter(
-      (r) => r.status === 'doing' && r.assigneeId === actorId,
-    );
-
+    const hydrate=(rows:typeof candidateRows)=>this.sortItemsByPriorityAndUpdated(this.hydrateItems(rows,{
+      includeAttachments:true,includeExternalLinks:true,
+    }));
     return {
-      cue_items: this.sortItemsByPriorityAndUpdated(
-        this.hydrateItems(cueRows, {
-          includeAttachments: true,
-          includeExternalLinks: true,
-        }),
-      ),
-      doing_items: this.sortItemsByPriorityAndUpdated(
-        this.hydrateItems(doingRows, {
-          includeAttachments: true,
-          includeExternalLinks: true,
-        }),
-      ),
+      cue_items:hydrate(cueRows),
+      doing_items:hydrate(candidateRows.filter(r=>r.status==='doing')),
+      todo_items:hydrate(candidateRows.filter(r=>r.status==='todo')),
     };
   }
 
@@ -748,6 +743,19 @@ export class ItemService {
       throw Errors.notFound(`任务 #${seq} 不存在`);
     }
     return row;
+  }
+
+  /** 在写入事务中沿父链检查，避免创建悬空关系或通过历史恢复产生循环。 */
+  private validateParent(tx: Pick<AppDb, 'select'>,spaceId:string, parent:number|null|undefined, child?:number){
+    const seen=new Set<number>();
+    if(child!==undefined)seen.add(child);
+    while(parent!=null){
+      if(seen.has(parent))throw Errors.validation('不能把任务自身或其子任务设为父任务');
+      seen.add(parent);
+      const row=tx.select({parent:items.parentSeq}).from(items).where(and(eq(items.spaceId,spaceId),eq(items.seq,parent))).get();
+      if(!row)throw Errors.validation('当前空间中不存在父任务 '+parent);
+      parent=row.parent;
+    }
   }
 
   /** 校验同空间附件 ID 并返回去重合法列表 */
@@ -832,6 +840,7 @@ export class ItemService {
     if (tags.length > 0) diff.tags = { from: [], to: tags };
 
     const createdSeq = this.db.transaction((tx) => {
+      this.validateParent(tx,space.id,input.parent_seq);
       const updatedSpace = tx
         .update(spaces)
         .set({
@@ -1100,10 +1109,6 @@ export class ItemService {
       completed_at: nextCompletedAt,
     };
 
-    if (nextState.parent_seq !== null && nextState.parent_seq === existing.seq) {
-      throw Errors.validation('任务不能将自身设为父任务');
-    }
-
     const diff = computeStateDiff(prevState, nextState);
     const nextVersion = existing.version + 1;
     const eventId = ulid();
@@ -1125,6 +1130,7 @@ export class ItemService {
     }
 
     const updated = this.db.transaction((tx) => {
+      if(nextState.parent_seq!==prevState.parent_seq)this.validateParent(tx,space.id,nextState.parent_seq,existing.seq);
       const whereClause =
         input.expected_version !== undefined
           ? and(
@@ -1355,6 +1361,7 @@ export class ItemService {
     const nextVersion = currentItem.version + 1;
 
     this.db.transaction((tx) => {
+      if(restoredState.parent_seq!==beforeUndo.parent_seq)this.validateParent(tx,space.id,restoredState.parent_seq,currentItem.seq);
       tx.update(items)
         .set({
           title: restoredState.title,

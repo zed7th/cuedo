@@ -18,78 +18,29 @@ interface PriorityIconProps {
   className?: string;
 }
 
-/**
- * Linear 经典 4 级问题分级矢量图标（16×16 像素网格对齐，双主题自适应）
- * - urgent (P0)：柔和正红圆角实心方框 + 高对比度镂空感叹号
- * - high   (P1)：温润琥珀橙 3 格满格递增信号柱
- * - normal (P2)：沉静冷灰 3 格信号柱（2 格亮 + 1 格浅）
- * - low    (P3)：柔和淡灰 3 格信号柱（1 格亮 + 2 格极浅）
- */
+/** 箭头表示优先级方向，双箭头表示紧急。 */
+const priorityLines = {
+  urgent: 'm5 9 5-4 5 4 M5 15l5-4 5 4',
+  high: 'm4.5 12 5.5-4.5 5.5 4.5',
+  normal: 'M4.5 8h11m-11 4h11',
+  low: 'm4.5 8 5.5 4.5 5.5-4.5',
+} satisfies Record<ItemPriority, string>;
+
 export function PriorityIcon({ priority, size = 14, className }: PriorityIconProps) {
-  if (priority === 'urgent') {
-    return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 16 16"
-        fill="none"
-        aria-hidden="true"
-        className={cn('shrink-0', className)}
-      >
-        <rect
-          x="1.5"
-          y="1.5"
-          width="13"
-          height="13"
-          rx="3"
-          fill="var(--priority-urgent-color)"
-        />
-        <rect
-          x="7.1"
-          y="4.1"
-          width="1.8"
-          height="5.2"
-          rx="0.9"
-          fill="var(--surface-card)"
-        />
-        <circle cx="8" cy="11.4" r="1.05" fill="var(--surface-card)" />
-      </svg>
-    );
-  }
-
-  const bar1Fill =
-    priority === 'high'
-      ? 'var(--priority-high-color)'
-      : priority === 'normal'
-        ? 'var(--priority-normal-color)'
-        : 'var(--priority-low-color)';
-
-  const bar2Fill =
-    priority === 'high'
-      ? 'var(--priority-high-color)'
-      : priority === 'normal'
-        ? 'var(--priority-normal-color)'
-        : 'var(--priority-bar-faint)';
-
-  const bar3Fill =
-    priority === 'high'
-      ? 'var(--priority-high-color)'
-      : priority === 'normal'
-        ? 'var(--priority-bar-muted)'
-        : 'var(--priority-bar-faint)';
-
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 16 16"
+      viewBox="0 0 20 20"
       fill="none"
+      stroke={PRIORITY_META[priority].color}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
       className={cn('shrink-0', className)}
     >
-      <rect x="2.1" y="9.6" width="2.75" height="4.4" rx="0.85" fill={bar1Fill} />
-      <rect x="6.625" y="6.2" width="2.75" height="7.8" rx="0.85" fill={bar2Fill} />
-      <rect x="11.15" y="2.8" width="2.75" height="11.2" rx="0.85" fill={bar3Fill} />
+      <path d={priorityLines[priority]} />
     </svg>
   );
 }
@@ -102,7 +53,7 @@ interface PriorityBadgeProps {
    * 展示形态：
    * - code: 极紧凑自解释 `[图标] P0`（看板卡片、紧凑列表）
    * - pill: 带柔和微底与细边 `[图标] P0 紧急`（聚合页、详情页）
-   * - icon: 仅显示 Linear 信号图标 + Tooltip
+   * - icon: 仅显示 优先级图标 + Tooltip
    */
   variant?: 'code' | 'pill' | 'icon';
   compact?: boolean;
@@ -113,7 +64,7 @@ interface PriorityBadgeProps {
   className?: string;
 }
 
-/** 四级问题分级自解释徽章（Linear 图标 + P0~P3 等宽代号 + 悬浮释义） */
+/** 四级问题分级自解释徽章（方向图标 + P0~P3 等宽代号 + 悬浮释义） */
 export function PriorityBadge({
   priority,
   showNormal = true,
@@ -152,7 +103,7 @@ export function PriorityBadge({
           style={{ color: meta.color }}
         >
           <PriorityIcon priority={priority} size={compact ? 11.5 : 13} />
-          <span className="font-seq font-medium tracking-[-0.01em]">{meta.code}</span>
+          <span className="font-seq font-medium tracking-[-0.01em]">{meta.shortLabel}</span>
         </span>
       );
     }
@@ -172,11 +123,7 @@ export function PriorityBadge({
         }}
       >
         <PriorityIcon priority={priority} size={compact ? 11.5 : 12.5} />
-        <span className="font-seq">{meta.code}</span>
-        {!compact && <span>{meta.label}</span>}
-        {compact && (priority === 'urgent' || priority === 'high') && (
-          <span>{meta.label}</span>
-        )}
+        <span className="font-seq">{meta.shortLabel}</span>
       </span>
     );
   })();
@@ -201,7 +148,7 @@ interface PriorityQuickPickerProps {
 
 /**
  * 表格行内 1 秒直改问题分级快选器（shadcn DropdownMenu + Tooltip）
- * - 触发态呈现精致紧凑的 `[信号图标] P0/P1/P2/P3`（等宽 tabular-nums），Hover 展示完整释义
+ * - 触发态呈现精致紧凑的 `[方向图标] P0/P1/P2/P3`（等宽 tabular-nums），Hover 展示完整释义
  * - 展开后逐项清晰呈现 `[图标] P0 紧急` + 极简一行中文释义，非研发同学也能 0 学习成本上手
  */
 export function PriorityQuickPicker({
@@ -221,10 +168,10 @@ export function PriorityQuickPicker({
           <TooltipTrigger asChild>
             <button
               type="button"
-              aria-label={`修改问题分级，当前：${meta.shortLabel}`}
+              aria-label={`修改优先级，当前：${meta.shortLabel}`}
               onClick={(e) => e.stopPropagation()}
               className={cn(
-                'inline-flex items-center gap-1.5 h-[26px] px-1.5 -ml-1.5 rounded-md select-none cursor-pointer transition-colors',
+                'inline-flex items-center gap-1 h-6 px-1.5 border border-[var(--border-default)] rounded-md select-none cursor-pointer transition-colors',
                 priority === 'urgent'
                   ? 'bg-[var(--priority-urgent-bg)] hover:brightness-95'
                   : 'hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]',
@@ -236,7 +183,7 @@ export function PriorityQuickPicker({
             >
               <PriorityIcon priority={priority} size={13.5} />
               <span className="font-seq text-[12px] font-medium tracking-[-0.01em] leading-none">
-                {meta.code}
+                {meta.shortLabel}
               </span>
             </button>
           </TooltipTrigger>
@@ -245,12 +192,8 @@ export function PriorityQuickPicker({
         <TooltipContent side="top">{meta.tooltip}</TooltipContent>
       </Tooltip>
 
-      <DropdownMenuContent
-        align={align}
-        className="w-[236px]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <DropdownMenuLabel>问题分级</DropdownMenuLabel>
+      <DropdownMenuContent align={align} className="w-[236px]" onClick={(e) => e.stopPropagation()}>
+        <DropdownMenuLabel>优先级</DropdownMenuLabel>
         {ITEM_PRIORITIES.map((p) => {
           const itemMeta = PRIORITY_META[p];
           const active = p === priority;

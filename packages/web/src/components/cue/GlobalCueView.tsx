@@ -1,17 +1,11 @@
+import { MarkdownInline } from '../ui/MarkdownView';
 import { useState } from 'react';
-import { formatSeq, type ActorSummary, type ItemWithRelations } from '@cuedo/shared';
-import {
-  Check,
-  ExternalLink,
-  Menu,
-  Paperclip,
-  RefreshCw,
-  RotateCcw,
-  Sparkles,
-  Zap,
-} from 'lucide-react';
+import type { ActorSummary, ItemWithRelations } from '@cuedo/shared';
+import { Check, ExternalLink, RefreshCw, RotateCcw } from 'lucide-react';
+import { AddIcon, AttachmentIcon, CueIcon, MyTasksIcon } from '@/components/ui/WorkspaceIcons';
 import { formatDueDate, formatRelativeTime } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
+import { NavigationButton } from '../layout/Sidebar';
 import { ActorBadge } from '../ui/ActorBadge.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
@@ -22,9 +16,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip.tsx';
 interface GlobalCueViewProps {
   cueItems: ItemWithRelations[];
   doingItems: ItemWithRelations[];
+  todoItems: ItemWithRelations[];
+  onStart: (item: ItemWithRelations) => Promise<void>;
   loading: boolean;
   actorMap: Map<string, ActorSummary>;
-  onOpenMobileSidebar: () => void;
+  onOpenMenu: () => void;
+  onCreateTask: () => void;
   onRefresh: () => void;
   onOpenItem: (spaceIdOrSlug: string, seq: number) => void;
   onNavigateSpace: (slug: string) => void;
@@ -32,13 +29,16 @@ interface GlobalCueViewProps {
   onReturnTodo: (item: ItemWithRelations) => Promise<void>;
 }
 
-/** 全局 Cue 我的极简聚合工作台（Linear Light-First，与 Space 列表保持一致的 max-w-[820px] 居中视觉轴线） */
+/** 跨空间聚合待验收、进行中和待办任务。 */
 export function GlobalCueView({
   cueItems,
   doingItems,
+  todoItems,
+  onStart,
   loading,
   actorMap,
-  onOpenMobileSidebar,
+  onOpenMenu,
+  onCreateTask,
   onRefresh,
   onOpenItem,
   onNavigateSpace,
@@ -58,90 +58,74 @@ export function GlobalCueView({
 
   return (
     <div className="flex flex-col h-full min-w-0">
-      {/* 唯一一行 52px 极简顶栏 */}
-      <header className="flex items-center justify-between gap-3 px-4 md:px-6 h-[52px] shrink-0 bg-[var(--surface-workspace)] border-b border-[var(--border-subtle)]">
+      <header className="space-header cue-header flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onOpenMobileSidebar}
-            className="md:hidden shrink-0"
-            aria-label="打开导航栏"
-          >
-            <Menu size={16} />
-          </Button>
-          <Zap
-            size={14}
-            strokeWidth={1.9}
-            className="shrink-0"
-            style={{
-              color: cueItems.length > 0 ? 'var(--cue-dot)' : 'var(--text-muted)',
-              fill: cueItems.length > 0 ? 'var(--cue-dot)' : 'none',
-            }}
-          />
-          <h1 className="text-[14px] font-medium tracking-[-0.015em] text-[var(--text-primary)]">
-            Cue 我的
-          </h1>
-          {(cueItems.length > 0 || doingItems.length > 0) && (
+          <NavigationButton onClick={onOpenMenu} />
+          <MyTasksIcon size={17} className="shrink-0 text-[var(--text-secondary)]" />
+          <h1 className="text-[15px] font-semibold truncate text-[var(--text-primary)]">我的任务</h1>
+          {(cueItems.length > 0 || doingItems.length > 0 || todoItems.length > 0) && (
             <span className="hidden sm:inline-flex items-center gap-1.5 ml-1 text-[12px] text-[var(--text-muted)]">
-              <span
-                className={cn('font-seq', cueItems.length > 0 && 'text-[var(--cue-color)]')}
-              >
-                {cueItems.length} 待验收
+              <span className={cn('font-seq', cueItems.length > 0 && 'text-[var(--cue-color)]')}>
+                {cueItems.length} 项 Cue
               </span>
               <span>·</span>
-              <span className="font-seq">{doingItems.length} 推进中</span>
+              <span className="font-seq">{doingItems.length} 进行中</span>
+              <span>·</span>
+              <span>{todoItems.length} 待办</span>
             </span>
           )}
         </div>
 
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onRefresh}
-              disabled={loading}
-              aria-label="刷新聚合视图"
-            >
-              <RefreshCw size={13.5} className={loading ? 'animate-spin' : ''} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">刷新聚合视图</TooltipContent>
-        </Tooltip>
+        <div className="flex items-center gap-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onRefresh}
+                disabled={loading}
+                aria-label="刷新我的任务"
+              >
+                <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+                刷新
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">刷新我的任务</TooltipContent>
+          </Tooltip>
+          <Button size="sm" onClick={onCreateTask} title="新建任务（C）">
+            <AddIcon size={15} />
+            新建任务
+          </Button>
+        </div>
       </header>
 
       {/* 主滚动工作区 */}
-      <div className="flex-1 overflow-y-auto px-4 md:px-6 py-7">
-        <div className="max-w-[820px] mx-auto space-y-9">
-          {/* 上区：正在 Cue 我 */}
+      <div className="space-scroll flex-1 overflow-y-auto pt-4 pb-12">
+        <div className="space-content space-y-6">
+          {/* 上区：Cue · 待我验收或决策 */}
           <section>
             <div className="flex items-center gap-2 px-1 mb-3">
-              <StatusIcon status="cue" size={13} pulse={cueItems.length > 0} />
+              <StatusIcon status="cue" size={13} />
               <h2
                 className={cn(
-                  'text-[12.5px] font-medium tracking-[-0.01em]',
+                  'text-sm font-semibold tracking-[-0.01em]',
                   cueItems.length > 0 ? 'text-[var(--cue-color)]' : 'text-[var(--text-secondary)]',
                 )}
               >
-                正在 Cue 我
+                Cue · 待我验收或决策
               </h2>
-              <span className="font-seq text-[11.5px] text-[var(--text-muted)]">
-                {cueItems.length}
-              </span>
+              <span className="font-seq text-xs text-[var(--text-muted)]">{cueItems.length}</span>
             </div>
 
             {cueItems.length === 0 ? (
-              <div className="rounded-xl px-6 py-11 text-center bg-[var(--bg-subtle)]/70 border border-[var(--border-subtle)]">
-                <div className="mx-auto size-9 rounded-xl flex items-center justify-center mb-3 bg-[var(--surface-card)] shadow-[var(--shadow-card)] text-[var(--text-muted)]">
-                  <Sparkles size={15} strokeWidth={1.7} />
+              <div className="cuedo-card rounded-lg flex items-start gap-3 px-4 py-5">
+                <CueIcon size={17} className="mt-0.5 text-[var(--cue-color)] shrink-0" />
+                <div>
+                  <p className="text-sm font-medium">暂时没有需要你处理的请求</p>
+                  <p className="text-[13px] mt-1 text-[var(--text-muted)]">
+                    成员或 Agent 发起 Cue 后，你可以在这里验收成果或决定下一步。
+                  </p>
                 </div>
-                <p className="text-[13.5px] font-medium tracking-[-0.01em] text-[var(--text-primary)]">
-                  暂无等待接球的事项
-                </p>
-                <p className="text-[12px] mt-1 leading-relaxed text-[var(--text-muted)]">
-                  当 Agent 或协作成员完成任务待验收、或遇阻需要你拍板时，会第一时间出现在这里。
-                </p>
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -154,8 +138,13 @@ export function GlobalCueView({
                   return (
                     <div
                       key={item.id}
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && e.target === e.currentTarget)
+                          onOpenItem(spaceKey, item.seq);
+                      }}
                       onClick={() => onOpenItem(spaceKey, item.seq)}
-                      className="linear-card group relative rounded-xl px-4 py-3.5 cursor-pointer overflow-hidden"
+                      className="cuedo-card group relative rounded-lg p-4 cursor-pointer overflow-hidden"
                     >
                       {/* 左侧极细 2px 暖琥珀信号引导线 */}
                       <div className="absolute left-0 top-3 bottom-3 w-[2px] rounded-full bg-[var(--cue-dot)]" />
@@ -176,34 +165,34 @@ export function GlobalCueView({
                                 {item.space_name}
                               </button>
                             )}
-                            <span className="font-seq text-[11.5px] text-[var(--text-muted)]">
-                              {formatSeq(item.seq)}
+                            <span className="font-seq text-xs text-[var(--text-muted)]">
+                              {item.seq}
                             </span>
                             <PriorityBadge priority={item.priority} variant="pill" compact />
                             {item.tags.slice(0, 3).map((tag) => (
                               <Badge key={tag} variant="subtle">
-                                #{tag}
+                                {tag}
                               </Badge>
                             ))}
                           </div>
 
                           {/* 任务标题 */}
                           <h3 className="text-[14px] font-medium leading-snug tracking-[-0.015em] text-[var(--text-primary)]">
-                            {item.title}
+                            <MarkdownInline content={item.title} />
                           </h3>
 
                           {/* 柔和内联 Cue 说明 */}
                           {item.snapshot.progress && (
                             <div className="rounded-lg px-3 py-2 text-[12px] leading-relaxed bg-[var(--cue-bg)] border border-[var(--cue-border)] text-[var(--text-secondary)]">
-                              <span className="font-medium mr-1.5 text-[var(--cue-color)]">
-                                进展
+                              <span className="font-medium mr-1.5 text-[var(--cue-color)]">进展</span>
+                              <span>
+                                <MarkdownInline content={item.snapshot.progress} />
                               </span>
-                              <span>{item.snapshot.progress}</span>
                             </div>
                           )}
 
                           {/* 底部协作者与时间 */}
-                          <div className="flex items-center flex-wrap gap-x-4 gap-y-1.5 pt-0.5 text-[11.5px]">
+                          <div className="flex items-center flex-wrap gap-x-4 gap-y-1.5 pt-0.5 text-xs">
                             <ActorBadge
                               actor={item.assignee ?? item.creator}
                               actorMap={actorMap}
@@ -217,7 +206,7 @@ export function GlobalCueView({
                             )}
                             {attCount > 0 && (
                               <span className="inline-flex items-center gap-1 font-seq text-[11px] text-[var(--text-muted)]">
-                                <Paperclip size={11} />
+                                <AttachmentIcon size={11} />
                                 {attCount}
                               </span>
                             )}
@@ -253,7 +242,7 @@ export function GlobalCueView({
                             onClick={() => runAction(item.id, () => onApproveDone(item))}
                           >
                             <Check size={12} strokeWidth={2.5} />
-                            <span>通过</span>
+                            <span>验收通过</span>
                           </Button>
                           <Button
                             variant="secondary"
@@ -262,7 +251,7 @@ export function GlobalCueView({
                             onClick={() => runAction(item.id, () => onReturnTodo(item))}
                           >
                             <RotateCcw size={11} />
-                            <span>退回</span>
+                            <span>退回待办</span>
                           </Button>
                         </div>
                       </div>
@@ -273,109 +262,130 @@ export function GlobalCueView({
             )}
           </section>
 
-          {/* 下区：我正在推进（Doing） */}
-          <section>
-            <div className="flex items-center gap-2 px-1 mb-2.5">
-              <StatusIcon status="doing" size={13} pulse={false} />
-              <h2 className="text-[12.5px] font-medium tracking-[-0.01em] text-[var(--text-secondary)]">
-                我正在推进
-              </h2>
-              <span className="font-seq text-[11.5px] text-[var(--text-muted)]">
-                {doingItems.length}
-              </span>
-            </div>
+          {(['doing', 'todo'] as const).map((status) => {
+            const list = status === 'doing' ? doingItems : todoItems;
+            return (
+              <section key={status}>
+                <div className="flex items-center gap-2 px-1 mb-2.5">
+                  <StatusIcon status={status} size={13} />
+                  <h2 className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-secondary)]">
+                    {status === 'doing' ? '我负责的进行中任务' : '我负责的待办'}
+                  </h2>
+                  <span className="font-seq text-xs text-[var(--text-muted)]">{list.length}</span>
+                </div>
 
-            {doingItems.length === 0 ? (
-              <div className="rounded-xl px-5 py-7 text-center text-[12.5px] bg-[var(--bg-subtle)]/70 border border-[var(--border-subtle)] text-[var(--text-muted)]">
-                目前没有处于 Doing 状态的任务。进入任意 Space 认领或推进任务即可显示于此。
-              </div>
-            ) : (
-              <div className="divide-y divide-[var(--border-subtle)]">
-                {doingItems.map((item) => {
-                  const spaceKey = item.space_slug ?? item.space_id;
-                  const due = formatDueDate(item.due_at);
-                  const isBusy = busyId === item.id;
+                {list.length === 0 ? (
+                  <div className="rounded-xl px-5 py-5 text-center text-sm bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-muted)]">
+                    {status === 'doing'
+                      ? '暂无进行中的任务。'
+                      : '暂无待办。在这里新建任务，默认指派给自己。'}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[var(--border-subtle)]">
+                    {list.map((item) => {
+                      const spaceKey = item.space_slug ?? item.space_id;
+                      const due = formatDueDate(item.due_at);
+                      const isBusy = busyId === item.id;
 
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => onOpenItem(spaceKey, item.seq)}
-                      className="group flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {item.space_name && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (item.space_slug) onNavigateSpace(item.space_slug);
-                              }}
-                              className="rounded px-1.5 py-[2px] text-[11px] bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-subtle)] cursor-pointer hover:text-[var(--text-primary)]"
-                            >
-                              {item.space_name}
-                            </button>
-                          )}
-                          <span className="font-seq text-[11.5px] text-[var(--text-muted)]">
-                            {formatSeq(item.seq)}
-                          </span>
-                          <PriorityBadge priority={item.priority} variant="code" compact />
-                          <span className="text-[13.5px] font-medium truncate tracking-[-0.01em] text-[var(--text-primary)]">
-                            {item.title}
-                          </span>
-                        </div>
-                        {item.snapshot.progress && (
-                          <p className="text-[12px] truncate mt-1 m-0 text-[var(--text-muted)]">
-                            {item.snapshot.progress}
-                          </p>
-                        )}
-                      </div>
+                      return (
+                        <div
+                          key={item.id}
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && e.target === e.currentTarget)
+                              onOpenItem(spaceKey, item.seq);
+                          }}
+                          onClick={() => onOpenItem(spaceKey, item.seq)}
+                          className="group flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-xl hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                        >
+                          <div className="min-w-0 flex-1 basis-52">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {item.space_name && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (item.space_slug) onNavigateSpace(item.space_slug);
+                                  }}
+                                  className="rounded px-1.5 py-[2px] text-[11px] bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-subtle)] cursor-pointer hover:text-[var(--text-primary)]"
+                                >
+                                  {item.space_name}
+                                </button>
+                              )}
+                              <span className="font-seq text-xs text-[var(--text-muted)]">
+                                {item.seq}
+                              </span>
+                              <PriorityBadge priority={item.priority} variant="code" compact />
+                              <span className="text-sm font-medium truncate tracking-[-0.01em] text-[var(--text-primary)]">
+                                <MarkdownInline content={item.title} />
+                              </span>
+                            </div>
+                            {item.snapshot.progress && (
+                              <p className="text-[12px] truncate mt-1 m-0 text-[var(--text-muted)]">
+                                <MarkdownInline content={item.snapshot.progress} />
+                              </p>
+                            )}
+                          </div>
 
-                      <div
-                        className="flex items-center gap-1.5 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {due && (
-                          <span
-                            className="hidden sm:inline text-[11.5px] mr-1"
-                            style={{
-                              color: due.overdue
-                                ? 'var(--urgent-color)'
-                                : due.soon
-                                  ? 'var(--cue-color)'
-                                  : 'var(--text-muted)',
-                            }}
+                          <div
+                            className="flex items-center gap-1.5 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            {due.text}
-                          </span>
-                        )}
-                        <Button
-                          variant="success"
-                          size="xs"
-                          disabled={isBusy}
-                          title="标记完成 Done"
-                          onClick={() => runAction(item.id, () => onApproveDone(item))}
-                        >
-                          <Check size={11.5} strokeWidth={2.5} />
-                          <span>完成</span>
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={isBusy}
-                          title="退回 Todo"
-                          aria-label="退回 Todo"
-                          onClick={() => runAction(item.id, () => onReturnTodo(item))}
-                        >
-                          <RotateCcw size={12} />
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+                            {due && (
+                              <span
+                                className="hidden sm:inline text-xs mr-1"
+                                style={{
+                                  color: due.overdue
+                                    ? 'var(--urgent-color)'
+                                    : due.soon
+                                      ? 'var(--cue-color)'
+                                      : 'var(--text-muted)',
+                                }}
+                              >
+                                {due.text}
+                              </span>
+                            )}
+                            <Button
+                              variant="success"
+                              size="xs"
+                              disabled={isBusy}
+                              title="标记完成"
+                              onClick={() => runAction(item.id, () => onApproveDone(item))}
+                            >
+                              <Check size={11.5} strokeWidth={2.5} />
+                              <span>完成</span>
+                            </Button>
+                            {status === 'todo' ? (
+                              <Button
+                                size="xs"
+                                variant="secondary"
+                                disabled={isBusy}
+                                onClick={() => runAction(item.id, () => onStart(item))}
+                              >
+                                开始处理
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                disabled={isBusy}
+                                title="退回待办"
+                                aria-label="退回待办"
+                                onClick={() => runAction(item.id, () => onReturnTodo(item))}
+                              >
+                                <RotateCcw size={12} />
+                                退回待办
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       </div>
     </div>

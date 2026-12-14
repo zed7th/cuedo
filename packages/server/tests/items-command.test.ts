@@ -516,6 +516,41 @@ describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', (
     expect(capturedHeaders!.get('anthropic-version')).toBe('2023-06-01');
   });
 
+  test('子任务查询限定当前空间和直接父任务，分页前筛选', async () => {
+    handle = createTestServer();
+    const { app } = handle;
+    const { cookie, space } = await setupAdmin(app);
+    const other = await reqJson(app, '/api/v1/spaces', {
+      method: 'POST', cookie, body: { name: '另一个空间', slug: 'other-tasks' },
+    });
+    expect(other.status).toBe(201);
+    for (const slug of [space.slug, 'other-tasks']) {
+      const url = `/api/v1/spaces/${slug}/items`;
+      for (const [index, parent_seq] of [null, 1, 2, 1].entries()) {
+        const response = await reqJson(app, url, {
+          method: 'POST', cookie, body: { title: slug + index, parent_seq },
+        });
+        expect(response.status).toBe(201);
+      }
+    }
+    const url = `/api/v1/spaces/${space.slug}/items`;
+    const result = await reqJson(app, url + '?parent_seq=1&limit=1', { cookie });
+    expect(await result.json()).toMatchObject({total:2,items:[{space_id:space.id,parent_seq:1}]});
+    expect((await reqJson(app, url+'?parent_seq=-1', {cookie})).status).toBe(400);
+    expect((await reqJson(app, url+'?parent_seq=1', {})).status).toBe(401);
+    expect((await reqJson(app,url,{method:'POST',cookie,body:{title:'缺少父任务',parent_seq:99}})).status).toBe(400);
+    const reparent=(seq:number,parent_seq:number|null)=>reqJson(app,url+'/'+seq,{method:'PATCH',cookie,body:{parent_seq}});
+    expect((await reparent(1,3)).status).toBe(400);
+    expect((await reparent(2,2)).status).toBe(400);
+    expect((await reparent(1,99)).status).toBe(400);
+    const moved=await reparent(2,null);
+    expect(moved.status).toBe(200);
+    const {event_id}=await moved.json() as {event_id:string};
+    expect((await reparent(1,3)).status).toBe(200);
+    const restore=await reqJson(app,'/api/v1/spaces/'+space.slug+'/undo',{method:'POST',cookie,body:{event_id}});
+    expect(restore.status).toBe(400);
+  });
+
   test('四级优先级创建、列表/Cue/上下文排序（urgent -> high -> normal -> low）与 ?priority=high 筛选', async () => {
     handle = createTestServer();
     const { app, ctx } = handle;

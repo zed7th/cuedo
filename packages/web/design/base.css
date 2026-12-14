@@ -1,0 +1,81 @@
+@layer theme, base, utilities, components;
+@import 'tailwindcss' source(none);
+@import '../src/styles/light.css';
+@import '../src/styles/tasks.css' layer(components);
+@import './showcase.css' layer(components);
+@import '../src/styles/compose.css' layer(compose);
+@source "../src/components/space/CreateTaskDialog.tsx";
+@source "../src/components/ui";
+@source "../src/components/space/TaskTableView.tsx";
+@source "../src/components/drawer/ItemActivity.tsx";
+@source "./*.tsx";
+
+@layer base {
+  * {
+    border-color: var(--border-default);
+  }
+  body {
+    font:
+      14px/1.5 system-ui,
+      'PingFang SC',
+      'Microsoft YaHei',
+      sans-serif;
+    background: var(--surface-shell);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+  button,
+  a,
+  label.row {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  input[type='radio'] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--ring);
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  h1 {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  h2 {
+    font-size: 16px;
+    line-height: 26px;
+  }
+  h3 {
+    font-size: 15px;
+    line-height: 22px;
+  }
+  code {
+    font:
+      12px ui-monospace,
+      monospace;
+    color: var(--text-muted);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--surface-view-selected);
+    color: var(--text-primary);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}

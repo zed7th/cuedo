@@ -30,6 +30,9 @@ export function createItemRoutes(ctx: AppContext): Hono<AppEnv> {
     const { space } = resolveSpaceOrThrow(ctx.db, c.req.param('spaceId'), auth);
 
     const query: ListItemsQuery = {};
+    const parent = c.req.query('parent_seq');
+    if (parent !== undefined) query.parent_seq = parseSeqParam(parent);
+
     const statusesRaw = c.req.query('statuses');
     if (statusesRaw) {
       const parts = statusesRaw

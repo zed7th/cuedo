@@ -2,6 +2,8 @@ import type { Database } from 'bun:sqlite';
 import { resolve } from 'node:path';
 import { createDatabase, type AppDb } from './db/index.ts';
 import { BlobStoreManager, type BlobStore } from './services/blob-store.ts';
+import { FeishuService } from './services/feishu.ts';
+import { integrationConfig, type IntegrationConfig } from './services/integration-config.ts';
 import { EventBus } from './services/event-bus.ts';
 import { GitSyncService } from './services/git-sync-service.ts';
 import { ItemService, type ItemMutationPayload } from './services/item-service.ts';
@@ -38,6 +40,9 @@ export interface AppContext {
   staticDir?: string;
   env: Record<string, string | undefined>;
   settings: SettingsService;
+  integrations: IntegrationConfig;
+  feishu: FeishuService;
+  fetchFn: typeof fetch;
   blobStore: BlobStoreManager;
   eventBus: EventBus;
   itemService: ItemService;
@@ -141,6 +146,8 @@ export function createAppContext(
     settings,
     options.s3StoreOverride,
   );
+  const integrations = integrationConfig(env);
+  const feishu = new FeishuService(db,integrations,fetchFn);
   const eventBus = new EventBus();
   const itemService = new ItemService(db);
   const webhookService = new WebhookService(db, itemService, fetchFn);
@@ -160,7 +167,9 @@ export function createAppContext(
     gitSyncService,
   );
 
+  const stopNotifications = itemService.onMutation(mutation=>feishu.onMutation(mutation));
   if (options.enableBackgroundWorkers !== false) {
+    feishu.start();
     webhookService.startWorker(5000);
   }
 
@@ -169,6 +178,8 @@ export function createAppContext(
     if (closed) return;
     closed = true;
     unwire();
+    stopNotifications();
+    feishu.stop();
     webhookService.stopWorker();
     eventBus.clear();
     try {
@@ -184,6 +195,7 @@ export function createAppContext(
     dataDir,
     staticDir: options.staticDir ?? env.CUEDO_STATIC_DIR,
     env,
+    integrations,feishu,fetchFn,
     settings,
     blobStore,
     eventBus,

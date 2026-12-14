@@ -34,7 +34,7 @@ export function TabsList({
         className={cn(
           variant === 'underline'
             ? 'flex items-center gap-1 border-b border-[var(--border-subtle)] px-5 pt-1 overflow-x-auto shrink-0'
-            : 'inline-flex items-center h-7 rounded-[7px] bg-[var(--bg-subtle)] p-[2px] border border-[var(--border-subtle)] text-[12px]',
+            : 'inline-flex items-center h-8 gap-1',
           className,
         )}
         {...props}
@@ -58,14 +58,14 @@ export function TabsTrigger({
         'disabled:pointer-events-none disabled:opacity-45',
         variant === 'underline'
           ? [
-              'px-3 py-2 text-[12.5px] -mb-px border-b-[1.5px] border-transparent text-[var(--text-muted)]',
+              'px-3 py-3 text-[13px] -mb-px border-b-[1.5px] border-transparent text-[var(--text-muted)]',
               'hover:text-[var(--text-secondary)]',
-              'data-[state=active]:border-[var(--text-primary)] data-[state=active]:text-[var(--text-primary)]',
+              'data-[state=active]:border-[var(--accent-bg)] data-[state=active]:text-[var(--text-primary)]',
             ].join(' ')
           : [
-              'h-full rounded-[5px] px-2.5 text-[12px] text-[var(--text-muted)]',
+              'h-full rounded-md px-3 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]',
               'hover:text-[var(--text-secondary)]',
-              'data-[state=active]:bg-[var(--surface-card)] data-[state=active]:text-[var(--text-primary)] data-[state=active]:shadow-[var(--shadow-card)]',
+              'data-[state=active]:bg-[var(--surface-view-selected)] data-[state=active]:text-[var(--text-primary)] data-[state=active]:font-semibold',
             ].join(' '),
         className,
       )}

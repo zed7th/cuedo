@@ -65,7 +65,7 @@ function toInviteDto(
 }
 
 /** 校验邀请链接是否有效 */
-function evaluateInviteValidity(
+export function evaluateInviteValidity(
   row: typeof inviteLinks.$inferSelect | undefined,
 ): { valid: boolean; reason?: string } {
   if (!row) return { valid: false, reason: '邀请链接不存在' };

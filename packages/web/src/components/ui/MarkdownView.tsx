@@ -1,213 +1,115 @@
-import type { ReactNode } from 'react';
+import { createContext, memo, useContext } from 'react';
+import Markdown, { type Components, defaultUrlTransform } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { remarkMentions } from '@cuedo/shared/markdown';
+import { Check, Square } from 'lucide-react';
+import { Checkbox } from './checkbox';
 
-interface MarkdownViewProps {
-  content: string;
-  emptyText?: string;
+type Checklist = { content: string; disabled?: boolean; onChange?: (next: string) => void };
+const Editing = createContext<Checklist | null>(null);
+const ListOffset = createContext<number | undefined>(undefined);
+
+/** 只改语法树中这一项开头的标记。重复文案、代码块与原文换行均保持不变。 */
+export function toggleMarkdownTask(text: string, offset: number) {
+  const match = /^((?:[-+*]|\d+[.)])[ \t]+\[)([ xX])\]/.exec(text.slice(offset));
+  if (!match) return text;
+  const mark = offset + match[1]!.length;
+  return text.slice(0, mark) + (match[2] === ' ' ? 'x' : ' ') + text.slice(mark + 1);
 }
 
-/** 校验链接协议安全性，防止 javascript: 等 XSS */
-function isSafeHref(url: string): boolean {
-  const trimmed = url.trim().toLowerCase();
+function TaskMark({ checked }: { checked?: boolean }) {
+  const editor = useContext(Editing);
+  const offset = useContext(ListOffset);
+  if (editor?.onChange && offset !== undefined) {
+    return (
+      <Checkbox
+        className="md-check size-3.5"
+        checked={!!checked}
+        disabled={editor.disabled}
+        aria-label={checked ? '取消勾选清单项' : '勾选清单项'}
+        onClick={(e) => e.stopPropagation()}
+        onCheckedChange={() => editor.onChange?.(toggleMarkdownTask(editor.content, offset))}
+      />
+    );
+  }
   return (
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('mailto:') ||
-    trimmed.startsWith('/')
+    <span role="img" aria-label={checked ? '已勾选' : '未勾选'} className="md-check">
+      {checked ? <Check size={14} /> : <Square size={13} />}
+    </span>
   );
 }
 
-/** 渲染单行内联 Markdown（加粗、斜体、删除线、行内代码、链接） */
-function renderInline(text: string, keyPrefix: string): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  const pattern =
-    /(`[^`]+`)|(\[([^\]]+)\]\(([^)\s]+)\))|(\*\*([^*]+)\*\*)|(~~([^~]+)~~)|(\*([^*]+)\*)/g;
-
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let tokenIdx = 0;
-
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index));
-    }
-
-    const key = `${keyPrefix}-${tokenIdx++}`;
-    if (match[1]) {
-      nodes.push(<code key={key}>{match[1].slice(1, -1)}</code>);
-    } else if (match[2] && match[3] && match[4]) {
-      const label = match[3];
-      const href = match[4];
-      if (isSafeHref(href)) {
-        nodes.push(
-          <a key={key} href={href} target="_blank" rel="noreferrer noopener">
-            {label}
-          </a>,
-        );
-      } else {
-        nodes.push(match[2]);
-      }
-    } else if (match[5] && match[6]) {
-      nodes.push(<strong key={key}>{match[6]}</strong>);
-    } else if (match[7] && match[8]) {
-      nodes.push(<del key={key}>{match[8]}</del>);
-    } else if (match[9] && match[10]) {
-      nodes.push(<em key={key}>{match[10]}</em>);
-    }
-
-    lastIndex = pattern.lastIndex;
-  }
-
-  if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex));
-  }
-
-  return nodes;
-}
-
-/** 极简安全的纯 React Markdown 渲染组件（零 innerHTML 风险） */
-export function MarkdownView({ content, emptyText = '暂无说明' }: MarkdownViewProps) {
-  const trimmed = content.trim();
-  if (!trimmed) {
+const plugins = [remarkGfm, remarkMentions];
+const components: Components = {
+  a({ href, children }) {
+    return href ? (
+      <a href={href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+        {children}
+      </a>
+    ) : (
+      <>{children}</>
+    );
+  },
+  img({ src, alt }) {
+    if (!src || typeof src !== 'string') return <span>{alt}</span>;
+    return <img src={src} alt={alt ?? ''} loading="lazy" referrerPolicy="no-referrer" />;
+  },
+  li({ node, children, className }) {
     return (
-      <p className="text-sm italic" style={{ color: 'var(--text-muted)' }}>
-        {emptyText}
-      </p>
+      <li className={className}>
+        <ListOffset.Provider value={node?.position?.start.offset}>{children}</ListOffset.Provider>
+      </li>
     );
-  }
-
-  const lines = trimmed.replace(/\r\n/g, '\n').split('\n');
-  const blocks: ReactNode[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i] ?? '';
-
-    // 跳过空行
-    if (line.trim() === '') {
-      i += 1;
-      continue;
-    }
-
-    // 围栏代码块
-    if (line.trimStart().startsWith('```')) {
-      const codeLines: string[] = [];
-      i += 1;
-      while (i < lines.length && !(lines[i] ?? '').trimStart().startsWith('```')) {
-        codeLines.push(lines[i] ?? '');
-        i += 1;
-      }
-      if (i < lines.length) i += 1;
-      blocks.push(
-        <pre key={`code-${i}`}>
-          <code>{codeLines.join('\n')}</code>
-        </pre>,
-      );
-      continue;
-    }
-
-    // 标题
-    const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
-    if (headingMatch?.[1] && headingMatch[2]) {
-      const level = headingMatch[1].length;
-      const body = renderInline(headingMatch[2], `h-${i}`);
-      if (level === 1) blocks.push(<h1 key={`h-${i}`}>{body}</h1>);
-      else if (level === 2) blocks.push(<h2 key={`h-${i}`}>{body}</h2>);
-      else blocks.push(<h3 key={`h-${i}`}>{body}</h3>);
-      i += 1;
-      continue;
-    }
-
-    // 引用块
-    if (line.trimStart().startsWith('> ')) {
-      const quoteLines: string[] = [];
-      while (i < lines.length && (lines[i] ?? '').trimStart().startsWith('> ')) {
-        quoteLines.push((lines[i] ?? '').trimStart().slice(2));
-        i += 1;
-      }
-      blocks.push(
-        <blockquote key={`q-${i}`}>
-          {quoteLines.map((ql, qi) => (
-            <p key={qi}>{renderInline(ql, `q-${i}-${qi}`)}</p>
-          ))}
-        </blockquote>,
-      );
-      continue;
-    }
-
-    // 无序列表 / 任务清单
-    if (/^\s*[-*+]\s+/.test(line)) {
-      const items: ReactNode[] = [];
-      const startIdx = i;
-      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i] ?? '')) {
-        const rawItem = (lines[i] ?? '').replace(/^\s*[-*+]\s+/, '');
-        const checkMatch = rawItem.match(/^\[( |x|X)\]\s+(.*)$/);
-        if (checkMatch) {
-          const checked = checkMatch[1]?.toLowerCase() === 'x';
-          items.push(
-            <li key={i} className="list-none -ml-4 flex items-start gap-2">
-              <span
-                className="mt-0.5 inline-flex h-3.5 w-3.5 items-center justify-center rounded border text-[10px] shrink-0"
-                style={{
-                  borderColor: checked ? 'var(--done-color)' : 'var(--border-strong)',
-                  backgroundColor: checked ? 'var(--done-color)' : 'transparent',
-                  color: '#fff',
-                }}
-              >
-                {checked ? '✓' : ''}
-              </span>
-              <span className={checked ? 'line-through opacity-70' : ''}>
-                {renderInline(checkMatch[2] ?? '', `li-${i}`)}
-              </span>
-            </li>,
-          );
-        } else {
-          items.push(<li key={i}>{renderInline(rawItem, `li-${i}`)}</li>);
-        }
-        i += 1;
-      }
-      blocks.push(<ul key={`ul-${startIdx}`}>{items}</ul>);
-      continue;
-    }
-
-    // 有序列表
-    if (/^\s*\d+\.\s+/.test(line)) {
-      const items: ReactNode[] = [];
-      const startIdx = i;
-      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i] ?? '')) {
-        const rawItem = (lines[i] ?? '').replace(/^\s*\d+\.\s+/, '');
-        items.push(<li key={i}>{renderInline(rawItem, `oli-${i}`)}</li>);
-        i += 1;
-      }
-      blocks.push(<ol key={`ol-${startIdx}`}>{items}</ol>);
-      continue;
-    }
-
-    // 普通段落（合并相邻非特殊行）
-    const paraLines: string[] = [];
-    const startIdx = i;
-    while (
-      i < lines.length &&
-      (lines[i] ?? '').trim() !== '' &&
-      !(lines[i] ?? '').trimStart().startsWith('```') &&
-      !/^(#{1,3})\s+/.test(lines[i] ?? '') &&
-      !(lines[i] ?? '').trimStart().startsWith('> ') &&
-      !/^\s*[-*+]\s+/.test(lines[i] ?? '') &&
-      !/^\s*\d+\.\s+/.test(lines[i] ?? '')
-    ) {
-      paraLines.push(lines[i] ?? '');
-      i += 1;
-    }
-    blocks.push(
-      <p key={`p-${startIdx}`}>
-        {paraLines.map((pl, pi) => (
-          <span key={pi}>
-            {pi > 0 && <br />}
-            {renderInline(pl, `p-${startIdx}-${pi}`)}
-          </span>
-        ))}
-      </p>,
+  },
+  input({ checked }) {
+    return <TaskMark checked={checked} />;
+  },
+  table({ children }) {
+    return (
+      <div className="md-table">
+        <table>{children}</table>
+      </div>
     );
-  }
+  },
+};
 
-  return <div className="cuedo-markdown">{blocks}</div>;
+function safeUrl(url: string, key: string) {
+  const clean = defaultUrlTransform(url);
+  if (!clean || /[\\\u0000-\u001f]/.test(clean) || clean.startsWith('//')) return '';
+  if (key === 'src') return /^(https?:\/\/|\/api\/v1\/attachments\/)/i.test(clean) ? clean : '';
+  return /^(https?:\/\/|mailto:|\/|#)/i.test(clean) ? clean : '';
 }
+
+export const MarkdownView = memo(function MarkdownView({
+  content,
+  emptyText,
+  onChange,
+  disabled,
+}: Checklist & { emptyText?: string }) {
+  if (!content.trim())
+    return emptyText ? <p className="text-[var(--text-muted)]">{emptyText}</p> : null;
+  return (
+    <Editing.Provider value={{ content, onChange, disabled }}>
+      <div className="cuedo-markdown">
+        <Markdown remarkPlugins={plugins} components={components} urlTransform={safeUrl} skipHtml>
+          {content}
+        </Markdown>
+      </div>
+    </Editing.Provider>
+  );
+});
+
+/** 列表和卡片只显示内联格式，避免在按钮内嵌入链接或块级元素。 */
+export const MarkdownInline = memo(function MarkdownInline({ content }: { content: string }) {
+  if (!/[*_@~`[\]#>]/.test(content)) return <>{content}</>;
+  return (
+    <Markdown
+      remarkPlugins={plugins}
+      skipHtml
+      allowedElements={['span', 'em', 'strong', 'del', 'code']}
+      unwrapDisallowed
+    >
+      {content}
+    </Markdown>
+  );
+});

@@ -1,0 +1,404 @@
+/* 任务弹窗与详情复用的 Markdown 编辑区 */
+.md-editor {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+}
+.md-editor:focus-within {
+  border-color: var(--ring-border);
+  box-shadow: 0 0 0 2px var(--ring-focus);
+}
+.md-editor textarea.md-input,
+.md-preview {
+  display: block;
+  width: 100%;
+  min-height: 86px;
+  max-height: 42vh;
+  padding: 10px 12px;
+  resize: vertical;
+  outline: none;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.65;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.md-compact textarea.md-input,
+.md-compact .md-preview {
+  min-height: 60px;
+  font-size: 13px;
+}
+.md-tools {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 4px 8px 6px;
+  color: var(--text-muted);
+}
+.md-tools button[aria-pressed='true'] {
+  color: var(--accent-bg);
+}
+.md-editor .mention-menu {
+  display: grid;
+  margin: 0 8px 5px;
+  max-height: 130px;
+  overflow: auto;
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-sm);
+}
+.mention-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+}
+.mention-menu button[aria-selected='true'] {
+  background: var(--surface-active);
+  color: var(--accent-bg);
+}
+.mention-menu span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.md-mention {
+  color: var(--accent-bg);
+  background: var(--surface-active);
+  border-radius: 4px;
+  padding: 1px 3px;
+}
+.cuedo-markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cuedo-markdown img {
+  max-width: 100%;
+  max-height: 400px;
+  object-fit: contain;
+  border-radius: 6px;
+  margin: 6px 0;
+}
+.cuedo-markdown .md-table {
+  overflow-x: auto;
+  margin-block: 8px;
+}
+.md-table table {
+  border-collapse: collapse;
+  min-width: 50%;
+  font-size: 13px;
+}
+.md-table :is(th, td) {
+  padding: 5px 10px;
+  border: 1px solid var(--border-default);
+}
+.md-table th {
+  background: var(--surface-shell);
+}
+.cuedo-markdown .task-list-item {
+  list-style: none;
+}
+.md-check {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: -18px;
+  margin-right: 5px;
+  color: var(--accent-bg);
+}
+button.md-check[data-state='checked'] {
+  color: var(--accent-fg);
+}
+.cuedo-markdown hr {
+  margin-block: 12px;
+  border-color: var(--border-default);
+}
+.item-comments {
+  min-width: 0;
+  margin-top: 18px;
+  padding-block: 18px;
+  border-top: 1px solid var(--border-subtle);
+}
+.item-comments article {
+  margin: 12px 0;
+}
+.item-comments .md-editor {
+  margin-top: 10px;
+}
+.item-comments .cuedo-markdown {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.create-dialog {
+  max-height: min(92dvh, 880px);
+  font-size: 13px;
+}
+.create-head,
+.create-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  padding: 12px 16px;
+}
+.create-head > div {
+  max-width: 45%;
+  min-width: 0;
+}
+.create-head [data-slot='dialog-title'] {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.create-head [data-slot='select-trigger'] {
+  opacity: 1;
+  min-width: 0;
+}
+.create-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 24px 20px;
+}
+.create-copy {
+  min-width: 0;
+}
+.create-copy .create-title {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  padding: 0;
+  height: 38px;
+}
+.create-copy .create-title::placeholder {
+  color: var(--border-strong);
+}
+.create-copy > .md-editor {
+  border: none;
+  box-shadow: none;
+  margin: 5px 0;
+}
+.create-copy > .md-editor :is(textarea.md-input, .md-preview) {
+  padding: 4px 0;
+  resize: none;
+  min-height: 116px;
+  field-sizing: content;
+}
+.create-copy > .md-editor .md-tools {
+  padding: 4px 0;
+}
+.create-cue {
+  background: var(--cue-bg);
+  color: var(--cue-color);
+  border: 1px solid var(--cue-border);
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 10px;
+}
+.create-fields {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  align-items: center;
+}
+.create-fields > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 160px;
+  min-width: 0;
+}
+.create-fields > div > span {
+  display: none;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.create-fields > div > .relative {
+  min-width: 0;
+}
+.create-fields > div > .relative > svg {
+  position: absolute;
+  left: 8px;
+  top: 9px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.create-fields :is(input, [data-slot='select-trigger']) {
+  height: 30px;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 12px;
+  border-color: var(--border-default);
+  box-shadow: none;
+}
+.create-fields > div > .relative > input {
+  width: 90px;
+  padding-left: 27px;
+}
+.create-fields > div:last-child > .relative > input {
+  width: 102px;
+}
+.create-deadline {
+  position: relative;
+  min-width: 0;
+}
+.create-deadline[data-empty='true']:not(:focus-within) input {
+  color: transparent;
+}
+.create-deadline[data-empty='true']:not(:focus-within)::before {
+  content: '截止日期';
+  position: absolute;
+  left: 10px;
+  top: 6px;
+  pointer-events: none;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.create-fields input[type='date'] {
+  width: 132px;
+  color: var(--text-secondary);
+}
+.create-fields [data-slot='select-trigger'] > svg:last-child {
+  display: none;
+}
+.create-actions {
+  padding-block: 11px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+.create-actions label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-right: 8px;
+}
+@media (min-width: 820px) {
+  .create-dialog[data-expanded='true'] .create-scroll {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 268px;
+    gap: 30px;
+    min-height: min(460px, 60vh);
+    padding-top: 10px;
+  }
+  .create-dialog[data-expanded='true'] .create-fields {
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 10px 0 0 22px;
+    border-left: 1px solid var(--border-subtle);
+  }
+  .create-dialog[data-expanded='true'] .create-fields > div {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    width: 100%;
+    max-width: none;
+  }
+  .create-dialog[data-expanded='true'] .create-fields > div > span {
+    display: block;
+  }
+  .create-dialog[data-expanded='true'] .create-fields input {
+    width: 100%;
+  }
+  .create-dialog[data-expanded='true'] .create-fields [data-slot='select-trigger'] > svg:last-child {
+    display: block;
+  }
+  .create-dialog[data-expanded='true'] .create-copy > .md-editor :is(textarea.md-input, .md-preview) {
+    min-height: min(280px, 32vh);
+  }
+}
+@media (max-width: 819px) {
+  .create-dialog[data-expanded='true'] {
+    height: 95dvh;
+    width: 98vw;
+  }
+  .create-dialog[data-expanded='true'] .create-scroll {
+    flex: 1;
+  }
+}
+@media (max-width: 540px) {
+  .create-head,
+  .create-actions {
+    padding: 10px;
+    gap: 3px;
+  }
+  .create-scroll {
+    padding: 0 16px 14px;
+  }
+  .create-actions label {
+    margin-right: 0;
+    gap: 5px;
+  }
+  .create-actions button {
+    padding-inline: 7px;
+  }
+  .create-actions button[role='switch'] {
+    padding-inline: 2px;
+  }
+  .md-tools {
+    gap: 0;
+    padding-inline: 3px;
+  }
+}
+.connections {
+  display: grid;
+  gap: 18px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.connection-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.connection-section h3,
+.connection-section label {
+  color: var(--text-primary);
+}
+.connection-issue {
+  background: var(--surface-shell);
+  padding: 10px;
+  border-radius: 6px;
+}
+@media (min-width: 370px) and (max-width: 540px) {
+  .create-fields {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr 1.12fr;
+  }
+  .create-fields > div,
+  .create-fields > div > .relative,
+  .create-fields [data-slot='select-trigger'],
+  .create-fields > div > .relative > input,
+  .create-fields > div:last-child > .relative > input,
+  .create-fields input[type='date'] {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .create-fields :is([data-slot='select-trigger'], input) {
+    padding-inline: 5px;
+  }
+  .create-fields .relative > input {
+    padding-left: 23px;
+  }
+  .create-fields input[type='date'] {
+    font-size: 11px;
+  }
+}

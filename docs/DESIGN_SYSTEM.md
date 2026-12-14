@@ -1,105 +1,89 @@
-# CueDo 设计系统规范（Linear Light-First × shadcn/ui）
+# CueDo Light 设计系统
 
-本文档是 `packages/web` 前端界面开发的唯一视觉与组件规范，定义了 CueDo 的 **Linear Light-First（浅色优先、长时间舒适使用）** 设计语言、双主题语义 Token、基于 **shadcn/ui（Tailwind CSS v4 + Radix Primitives）** 的组件原语清单与严格的视觉红线。
+Web 应用与[组件展示页](../packages/web/design/README.md)固定使用浅色。入口声明 `color-scheme: light`，无主题切换、系统主题监听或历史偏好读取。
 
----
+## 1. 工作区结构
 
-## 1. 核心设计原则（Linear Light-First）
+打开一个空间，第一屏要能看清当前项目、哪些任务需要我处理、谁在推进，以及如何新建任务。界面层级按这四个问题组织。
 
-1. **浅色长时间舒适阅读优先**：
-   - 默认以浅色模式为核心打磨体验，拒绝刺眼死白（`#FFFFFF` 大面积铺底）与泛黄脏米色；主画布采用护眼微象牙冷白 **`#FCFCFD`**，配合柔和冷雾灰外框 **`#F4F5F7`** 与纯白 **`#FFFFFF`** 浮起卡片，形成自然通透的三层材质纵深。
-2. **三层材质几何结构（L0 → L1 → L2）**：
-   - **L0 外框与侧边栏（`--surface-shell`）**：承载全局导航与账号操作，视觉收敛、不喧宾夺主。
-   - **L1 嵌入主工作区（`--surface-workspace`）**：桌面端主区嵌入在 L0 外框之中，保留 `8px` 外留白、`12px` 圆角与头发丝细边，天然聚焦核心任务流。
-   - **L2 卡片、弹窗、下拉与悬浮指令栏（`--surface-card`）**：纯净白底叠加极轻微层叠阴影（`--shadow-card`），清晰浮起却轻如蝉翼。
-3. **温润克制的排版与高密度信息效率**：
-   - 拒绝 `#000000` 死黑，主文采用冷石墨 **`#1B1E24`**，次文 **`#5D6472`**，弱文与等宽编号 **`#8D95A5`**。
-   - 标题字重严格克制在 **`500`（Medium）**，避免粗重 `700+` 带来的压迫感；全部短号（`#42`）、版本号（`v3`）、计数与日期使用 `.font-seq`（严格 `tabular-nums` 等宽对齐）。
-4. **克制点缀与高信噪比交互**：
-   - 主操作按钮采用沉稳深石墨 **`#1F2329`**（hover `#2E343E`），焦点环与输入激活统一使用细腻的 **Linear Indigo 柔光环**（`#5E6AD2` / `rgba(94, 106, 210, 0.22)`）。
-   - `Cue` 信号在浅色下极度温润克制：琥珀微光点 `#D97706` + 左侧 `2px` 暖琥珀引导线 + 极淡柔底 `#FFFBF2` + 极细边 `rgba(217, 119, 6, 0.20)`，绝不使用高饱和厚重黄块。
+- 侧栏显示「我的任务」、项目空间、全局设置、账号与退出。用一条竖线分隔侧栏和工作区。当前空间使用中性灰底、加粗的墨色文字和 `aria-current`。窄屏从「空间」打开导航抽屉。
+- 工作区从窗口上沿开始。项目名和任务数、视图切换、筛选和新建操作共用一条工具栏。搜索和已选条件按需展开。日常工作页不加封面、大标题或重复面包屑。
+- 列表分组底色与行分隔线横向铺满。工具栏和任务行的内容居中，最大宽度 1440px。看板使用浅灰列底和独立白卡片。
+- 「新建任务」是空间工具栏的主操作。搜索、筛选、设置使用中性控件。琥珀色开口圆环与提示点专门标记 Cue，任务进展紧邻标题。待验收任务优先显示。
+- 参考 [Plane 工具栏](https://github.com/makeplane/plane/blob/9ce8ad23bab6f349b908e50f4334dbc6c87df9fd/packages/blocks/src/layout/header/helper.tsx)、[行内属性](https://github.com/makeplane/plane/blob/9ce8ad23bab6f349b908e50f4334dbc6c87df9fd/packages/blocks/src/pill-button/helper.tsx)、[列表](https://github.com/makeplane/plane/blob/9ce8ad23bab6f349b908e50f4334dbc6c87df9fd/apps/web/components/issues/issue-layouts/list/block.tsx) 与 [看板](https://github.com/makeplane/plane/blob/9ce8ad23bab6f349b908e50f4334dbc6c87df9fd/apps/web/components/issues/issue-layouts/kanban/block.tsx) 的密度和层次。只为 CueDo 已有操作设置入口，保持现有路由、权限和任务状态。
 
----
+### 品牌标识
 
-## 2. 双主题语义 Token 对照表
+[图标源文件](../packages/web/src/assets/cuedo.svg) 将字母 C、完成勾和琥珀色提示点组合成一个标识。侧栏用 24px，登录和初始化用 32px，浏览器标签直接使用同一份 SVG。图标与字标间距 8px。提示点是固定的品牌元素，任务数量另用文字标明。
 
-所有 Token 统一定义在 `packages/web/src/styles/index.css`，通过 `:root` / `[data-theme="light"]` 与 `.dark` / `[data-theme="dark"]` 切换，并经由 Tailwind CSS v4 `@theme inline` 映射为语义工具类。
+### 工作区图标
 
-### 2.1 三层材质与表面（Surfaces）
+[WorkspaceIcons.tsx](../packages/web/src/components/ui/WorkspaceIcons.tsx) 使用 20 × 20 网格、1.55 单位基础描边和圆角端点。常用尺寸为 14–16px。侧栏和页头使用相同的图形，收件托盘代表我的任务，文件夹代表共享空间，锁代表个人空间。关闭、返回、删除等通用操作沿用 Lucide，图标按钮需提供可访问名称。
 
-| 语义用途 | CSS 变量 | 浅色模式（Light） | 深色模式（Linear Obsidian） |
-| --- | --- | --- | --- |
-| L0 外框 / 侧边栏 | `--surface-shell` (`--bg-sidebar`) | `#F4F5F7` | `#0B0C0F` |
-| L1 嵌入主工作区 | `--surface-workspace` (`--background`) | `#FCFCFD` | `#101216` |
-| L2 卡片 / 浮层 | `--surface-card` (`--card`) | `#FFFFFF` | `#16181E` |
-| 弹窗 / 下拉面板 | `--surface-elevated` (`--popover`) | `#FFFFFF` | `#1B1E26` |
-| 次级底块 / 标签底 | `--surface-subtle` (`--muted`) | `#F3F4F6` | `#181B22` |
-| 悬浮指令栏毛玻璃 | `--surface-glass` | `rgba(255, 255, 255, 0.92)` | `rgba(22, 24, 30, 0.88)` |
-| 列表行悬停态 | `--surface-hover` (`--accent`) | `rgba(15, 23, 42, 0.04)` | `rgba(255, 255, 255, 0.05)` |
-| 列表行选中态 | `--surface-active` | `rgba(15, 23, 42, 0.068)` | `rgba(255, 255, 255, 0.085)` |
+| 状态 | 图形 | 用户需要知道的事 |
+| --- | --- | --- |
+| 待办 | 空心圆 | 尚未开始 |
+| 进行中 | 半实心圆 | 正在推进 |
+| Cue | 开口圆环与琥珀色提示点 | 等待接收人验收成果或决定下一步 |
+| 已完成 | 实心圆与勾 | 工作已完成 |
+| 已取消 | 斜线圆环 | 进入单独归档区 |
 
-### 2.2 文字、边框、焦点与点缀
+**Cue 是独立的活跃状态。** 列表按状态分组时优先显示「Cue · 待验收或决策」。看板保留独立的第三列。行内属性、看板列头和侧栏计数直接写 Cue，菜单与详情解释用途。展示接收人和进展时，不用负责人代替接收人。「我的任务」列出需要当前用户处理的 Cue，支持验收通过和退回待办。
 
-| 语义用途 | CSS 变量 | 浅色模式（Light） | 深色模式（Linear Obsidian） |
-| --- | --- | --- | --- |
-| 主文（冷石墨 / 柔白） | `--text-primary` (`--foreground`) | `#1B1E24` | `#ECEEF2` |
-| 次文 | `--text-secondary` | `#5D6472` | `#9299A8` |
-| 弱文 / 等宽短号 | `--text-muted` | `#8D95A5` | `#606775` |
-| 头发丝弱边 | `--border-subtle` | `rgba(15, 23, 42, 0.065)` | `rgba(255, 255, 255, 0.065)` |
-| 标准边框 | `--border-default` (`--border`) | `rgba(15, 23, 42, 0.085)` | `rgba(255, 255, 255, 0.085)` |
-| 强调边框 | `--border-strong` | `rgba(15, 23, 42, 0.15)` | `rgba(255, 255, 255, 0.16)` |
-| 主按钮背景 | `--accent-bg` (`--primary`) | `#1F2329`（hover `#2E343E`） | `#ECEEF2`（hover `#FFFFFF`） |
-| 聚焦环（Indigo） | `--ring` / `--ring-focus` | `#5E6AD2` / `rgba(94, 106, 210, 0.22)` | `#7C86E8` / `rgba(124, 134, 232, 0.25)` |
+任务编号直接展示数字，标签直接展示名称。保留用户原文和外部系统的语法。优先级从 P0 到 P3 依次使用双上箭头、上箭头、双横线和下箭头，同时保留代号与中文含义。
 
-### 2.3 任务状态与微层叠阴影
+## 2. 语义变量与排版
 
-| 语义用途 | CSS 变量 | 浅色模式（Light） | 深色模式（Linear Obsidian） |
-| --- | --- | --- | --- |
-| Cue 文字 / 微光点 | `--cue-color` / `--cue-dot` | `#9A5207` / `#D97706` | `#FBBF24` / `#F59E0B` |
-| Cue 柔底 / 细边 | `--cue-bg` / `--cue-border` | `#FFFBF2` / `rgba(217, 119, 6, 0.20)` | `rgba(245, 158, 11, 0.085)` / `0.26` |
-| Doing 进行中 | `--doing-color` | `#4F5BD5` | `#818CF8` |
-| Done 已完成 | `--done-color` | `#15803D` | `#34D399` |
-| Urgent / Danger | `--urgent-color` / `--danger-color` | `#DC2626` / `#C81E1E` | `#F87171` |
-| 卡片微层叠阴影 | `--shadow-card` | `0 0 0 1px rgba(15,23,42,0.065), 0 1px 2px rgba(15,23,42,0.04)` | `0 0 0 1px rgba(255,255,255,0.07), 0 1px 2px rgba(0,0,0,0.36)` |
+[light.css](../packages/web/src/styles/light.css) 提供应用和展示页共用的颜色、圆角、阴影与关键尺寸。[index.css](../packages/web/src/styles/index.css) 负责应用布局、容器查询和 Tailwind 颜色映射。颜色按用途取值。相同色值也应保留不同的语义名称。
 
-### 2.4 四级问题分级语义规范（P0 ~ P3）
+| 用途 | CSS 变量 | 色值 |
+| --- | --- | --- |
+| 侧栏、列表分组、看板列 | `--surface-shell` | #F9F9F9 |
+| 工作区、卡片 | `--surface-workspace`、`--surface-card` | #FFFFFF |
+| 悬停、选中任务 | `--surface-hover`、`--surface-active` | #F2F2F3、#F2F7FA |
+| 当前导航和视图 | `--surface-view-selected`、`--text-primary` | #EAEBEC、#0F0F10 |
+| 主操作悬停、按下 | `--accent-bg-hover`、`--accent-bg-active` | #005685、#003C5C |
+| 主操作、键盘焦点 | `--accent-bg`、`--ring` | #006399 |
+| 正文、次文、辅助 | `--text-primary`、`--text-secondary`、`--text-muted` | #0F0F10、#313435、#5D6265 |
+| 行分隔线、面板边线、控件边框 | `--border-subtle`、`--border-default`、`--control-border` | #EAEBEC、#E1E2E3、#D5D7D9 |
+| 待验收文字、标记、浅底 | `--cue-color`、`--cue-dot`、`--cue-bg` | #9A5207、#D97706、#FFFBF2 |
+| 进行中、完成、危险 | `--doing-color`、`--done-color`、`--danger-color` | #006B91、#167146、#BD3033 |
 
-全站复用 `@cuedo/shared` 的 `ITEM_PRIORITY_META` / `PRIORITY_WEIGHT` 作为唯一真相源，通过 `PriorityIcon`、`PriorityBadge` 与 `PriorityQuickPicker` 实现**“图形 + 等宽代号 + 悬浮/菜单中文释义”**的自解释体系，确保研发与非研发成员零学习成本：
+灰白表面承担导航和层级区分。当前项用灰底和深色文字，深青蓝用于主操作、链接、选中控件和焦点。主操作色取自 Plane 锁定的 Propel 0.9.7 浅色主题，按 sRGB 近似值实现。
 
-| 级别键值 | 代号与名称 | Linear 经典矢量图标 | 浅色主色（Light） | 深色主色（Dark） | 菜单极简中文释义 |
-| --- | --- | --- | --- | --- | --- |
-| `urgent` | **P0 · 紧急** | 圆角实心方框 + 高对比度镂空感叹号 | `#DC2626`（柔红微底 `rgba(220,38,38,0.068)`） | `#F87171`（`rgba(248,113,113,0.12)`） | `线上故障或阻断` |
-| `high` | **P1 · 高** | 3 格满格递增信号柱（全亮） | `#EA580C`（温润琥珀橙） | `#FB923C` | `核心高优推进` |
-| `normal` | **P2 · 中** | 3 格递增信号柱（2 格亮 + 1 格浅） | `#64748B`（沉静冷灰） | `#94A3B8` | `常规迭代排期` |
-| `low` | **P3 · 低** | 3 格递增信号柱（1 格亮 + 2 格极浅） | `#94A3B8`（柔和淡灰） | `#64748B` | `低优延后处理` |
+字体使用系统字体与苹方、微软雅黑。工作区标题 15px、600，手机 14px。任务标题 13px、500，表单标签 13px，正文 14px，辅助文字 12px。任务短号、版本、日期与计数使用 `.font-seq` 对齐数字。
 
-- **自解释原则**：
-  - 表格「分级」列与看板卡片统一呈现紧凑的 **`[信号图标] P0/P1/P2/P3`**（`.font-seq` 严格 `tabular-nums`），悬停通过 shadcn `Tooltip` 展示完整释义（如 `P0 紧急 · 线上故障或关键阻塞`）。
-  - 点击展开的 `PriorityQuickPicker` 下拉菜单逐项列出 `[图标] P0 紧急` + 一行中文释义，绝不让用户猜测纯图标含义。
+## 3. 组件
 
----
+优先使用 `packages/web/src/components/ui/` 的 shadcn/ui 与 Radix 原语。间距以 4px 为单位，成对的图标与文字间距可用 6px。
 
-## 3. shadcn/ui 原语清单与用量规范
+| 元素 | 尺寸 | 用法 |
+| --- | --- | --- |
+| 工具栏 | `--toolbar-height` 52px | 桌面单行，窄屏换行 |
+| 列表分组 | `--task-group-height` 36px | 展开箭头、状态图标、名称、数量 |
+| 普通任务行 | `--task-row-height` 44px 起 | 标题和属性对齐，允许进展换行 |
+| 按钮 | 24 / 28 / 32 / 36px | 行内属性、紧凑操作、默认、主表单 |
+| 单行输入与下拉框 | 默认 32px，圆角 6px | 键盘聚焦显示蓝色描边和外环 |
+| 菜单 | 内距 4px，选项至少 32px | 选项圆角 4px，浮层圆角 8px |
+| 看板卡片 | 内距 12px，圆角 8px，间距 12px | 轻描边，悬停增加浅阴影 |
+| 弹窗、编辑区 | 圆角 10px | 阴影与内容区分层 |
 
-`packages/web/components.json` 遵循正统 shadcn/ui（Tailwind CSS v4 + Lucide + `@/` 路径别名），所有基础原语位于 `packages/web/src/components/ui/`，统一遵守 **Linear 紧凑密度**：
-- 默认按钮 `h-8`（32px）、紧凑按钮 `sm` `h-7`（28px）、微按钮 `xs` `h-6`（24px）、图标按钮 `size-8` / `size-7` / `size-6`。
-- 默认输入框与 Select 触发器 `h-8`（32px），认证页与新建表单主输入可使用 `lg` `h-9`（36px）。
-- 圆角层级：控件 `rounded-md`（6px）或 `rounded-[7px]`，卡片 `rounded-[10px]` / `rounded-xl`（10-12px），工作区嵌入面板与抽屉 `rounded-[12px]`，悬浮指令栏 `rounded-2xl`（16px）。
+控件过渡 150ms，抽屉进入 280ms。响应系统减少动态效果的偏好，保留键盘焦点和可访问名称。
 
 ### 3.1 基础原语（15 个标准 shadcn/ui 组件）
 
 | 原语文件 | 底层依赖 | 典型场景 |
 | --- | --- | --- |
 | `button.tsx` | `@radix-ui/react-slot` + `cva` | 全站操作按钮（支持 `default`/`secondary`/`outline`/`ghost`/`subtle`/`destructive`/`success`/`cue`） |
-| `input.tsx` | 原生 `<input>` + `cva` | 表单单行输入、搜索输入（支持 `sm`/`default`/`lg` 与 Indigo 聚焦环） |
+| `input.tsx` | 原生 `<input>` + `cva` | 表单单行输入、搜索输入（支持 `sm`/`default`/`lg` 与蓝色焦点环） |
 | `textarea.tsx` | 原生 `<textarea>` | 多行说明、进度编辑、Markdown 编辑 |
-| `badge.tsx` | `cva` | 标签 `#tag`、角色标记、状态/来源微标 |
+| `badge.tsx` | `cva` | 标签、角色标记、状态/来源微标 |
 | `dialog.tsx` | `@radix-ui/react-dialog` | 模态弹窗（经 `Modal.tsx` 统一封装） |
 | `sheet.tsx` | `@radix-ui/react-dialog` | 移动端左侧导航抽屉与侧滑面板 |
 | `select.tsx` | `@radix-ui/react-select` | 下拉选择原语（Portal 渲染至 `body`，`z-[90]` 彻底防裁切） |
 | `popover.tsx` | `@radix-ui/react-popover` | 顶栏筛选浮层、轻量属性浮卡（`z-[75]`） |
 | `dropdown-menu.tsx` | `@radix-ui/react-dropdown-menu` | 行内状态快切菜单（`StatusQuickPicker`，`z-[85]`） |
-| `tabs.tsx` | `@radix-ui/react-tabs` | 支持 `underline`（设置弹窗顶栏）与 `segmented`（列表/看板、代码片段切换） |
+| `tabs.tsx` | `@radix-ui/react-tabs` | 支持 `underline`（设置弹窗顶栏）与 `segmented`（列表/看板/表格、代码片段切换） |
 | `checkbox.tsx` | `@radix-ui/react-checkbox` | 多选勾选框（支持 `rounded` 方形与 `circle` 圆形） |
 | `switch.tsx` | `@radix-ui/react-switch` | Git 同步 / Outgoing Webhook 启用开关 |
 | `tooltip.tsx` | `@radix-ui/react-tooltip` | 图标按钮延迟悬停提示（全局由 `App.tsx` 挂载 `TooltipProvider`） |
@@ -111,50 +95,42 @@
 - **`Modal.tsx`**：基于 `dialog.tsx` 封装统一标题头、副标题、关闭按钮与内部滚动容器。
 - **`CustomSelect.tsx`**：基于 `select.tsx` 封装图标 + 主副标题支持，并内置空值哨兵 `__cuedo_empty__` 自动映射空字符串筛选项（规避 Radix Select 禁止 `value=""` 报错），同时在无空选项时正确展示 `placeholder`。
 - **`CustomCheckbox.tsx`**：基于 `checkbox.tsx` 封装可点击 `label` 与辅助描述。
-- **`StatusBadge.tsx` / `StatusQuickPicker`**：单圆状态符号、表格自解释中文微胶囊（`待接球 / 进行中 / 待办 / 已完成`）及基于 `dropdown-menu.tsx` 的行内快切菜单。
-- **`PriorityBadge.tsx` / `PriorityIcon` / `PriorityQuickPicker`**：Linear 4 级问题分级矢量图标、自解释徽章与带中文释义的行内快选菜单（叠加 `Tooltip` 完整释义，菜单展开时自动收起 Tooltip 防遮挡）。
-- **`ActorBadge.tsx` / `AssigneeQuickPicker`**：人机同构参与者徽章（Agent 呈 `Zed · CC` 双徽章）与表格行内 1 秒负责人快选菜单（支持切换成员 / Agent 或一键清空为「未指派」）。
+- **`StatusBadge.tsx` / `StatusQuickPicker`**：状态符号、表格行内图标与中文标签（`待办 / 进行中 / Cue / 已完成`）及基于 `dropdown-menu.tsx` 的行内快切菜单。
+- **`PriorityBadge.tsx` / `PriorityIcon` / `PriorityQuickPicker`**：四级优先级方向图标、自解释徽章与带中文释义的行内快选菜单（叠加 `Tooltip` 完整释义，菜单展开时自动收起 Tooltip 防遮挡）。
+- **`ActorBadge.tsx` / `AssigneeQuickPicker`**：人机同构参与者徽章（Agent 呈 `Zed · CC` 双徽章）与表格行内负责人快选菜单（支持切换成员 / Agent 或一键清空为「未指派」）。
 
-### 3.3 Linear 式自解释分列表格视图规范（`TodoListView.tsx`）
+### 3.3 任务视图
 
-- **宽屏舒展居中**：容器采用 `max-w-[1200px] mx-auto`，在 1920px 宽屏下保持呼吸留白而不撑满散架；表头高 `34px`（`sticky top-0` + 极细底边），仅在有任务时渲染，空态统一展示 `SpaceEmptyState`（示例胶囊自然含 1 条 `P1` 分级示例）。
-- **7 列严格对齐列宽（表头与每一行共享同一列宽常量，Cue 分组容器通过 `-mx-px` 抵消边框，实现 0px 垂直误差）**：
+- 可用宽度达到 866px 时，项目工具栏为 52px 单行。窄屏分两行，优先保留按钮文字。搜索框与筛选条件按需展开。
+- 列表从左到右显示编号、任务、状态、优先级、负责人、截止日期和更新时间。表头与数据行共享列宽。验收进展另起一行。支持状态、优先级、负责人和平铺四种分组，按优先级、编号、截止和更新时间排序。
+- 按任务区可用宽度依次收起标签、更新、截止、负责人。日期列折叠后，从任务表头的排序菜单操作。任务区宽度不超过 510px 时收起行内属性外框。最窄时优先保留状态名称、优先级代号与含义，详情抽屉可查看全部属性。
+- 看板沿用 `BOARD_COLUMNS`，按可用宽度显示四列、两列或单列。取消的任务仍走单独归档区。优先级与权重从 `@cuedo/shared` 的 `ITEM_PRIORITY_META` 和 `PRIORITY_WEIGHT` 获取，P0–P3 保留图形、代号、悬浮释义与选择菜单。
+- 表格用于逐行对比，固定表头，桌面横向滚动时保留任务标题。默认展示任务、编号、状态、优先级、负责人、截止日期、标签和更新时间。可另选 Cue 接收人、最新进展、创建人、创建时间和父任务。点击列名切换排序，空值排在最后。列偏好保存在当前浏览器。
+- 新建任务弹窗默认宽度上限 744px，标题、说明、属性紧凑排列。展开后上限 1000px，宽屏将属性移至右侧。底部固定附件、连续创建、取消和创建操作。切换到 Cue 时显示接收人和待确认事项。
+- 浮层顺序为详情抽屉、弹窗、消息、轻浮层、附件预览、下拉菜单、选择器。Radix 浮层通过 Portal 挂载，避免滚动容器裁切。
 
-| 列名 | 宽度与响应策略 | 排序支持 | 展示与自解释交互 |
-| --- | --- | --- | --- |
-| **分级** | 固定 `82px` | 支持升/降序 | `[信号图标] P0~P3`（`PriorityQuickPicker`），阻止冒泡行内 1 秒直改 |
-| **编号** | 固定 `66px` | 支持升/降序 | `#42` 严格 `.font-seq`（`tabular-nums`） |
-| **状态** | 固定 `104px` | — | `[状态圆点] 待接球 / 进行中 / 待办 / 已完成` 自解释微胶囊（`StatusQuickPicker`），行内 1 秒快切 |
-| **任务** | `flex-1 min-w-0` | — | 单行锐利标题（`font-medium`）+ 最多 2 颗标签（超限 `+N`）+ 链接/附件微标；Cue 任务在主行末端放置 `✓ 通过` 按钮并在主行下贴附 1 行柔和暖琥珀进展提示（`@handle · 进展`），丝毫不破坏右侧列对齐 |
-| **负责人** | `hidden sm:flex` 固定 `152px` | — | 行内 `AssigneeQuickPicker` 1 秒切换成员 / Agent（`Zed · CC`）/ 未指派 |
-| **截止** | `hidden md:flex` 固定 `90px` | 支持升/降序（空值置尾） | 逾期柔和红、今/明柔和琥珀、空值克制 `—` |
-| **更新** | `hidden lg:flex` 固定 `84px`（右对齐） | 支持升/降序 | 相对时间（`刚刚`、`3 小时前`、`昨天`），悬浮显示精确本地时间 |
+### 3.4 任务详情与活动历史
 
-- **顶栏分组与 4 种模式**：列表视图下，52px 单行顶栏在「筛选」按钮左侧呈现自解释分组下拉（文案直接显示 `分组: 状态` / `分组: 分级` / `分组: 负责人` / `平铺`，持久化至 `localStorage`），支持 4 种视图自由切换与一键折叠；零任务的分组自动隐藏，避免空占版面。
-- **行内零误触与乐观更新**：分级、状态、负责人、Cue 通过按钮均严格阻止点击冒泡，修改后立即乐观更新本地列表，接口失败或 409 版本冲突时自动回滚或同步服务端最新快照并 Toast 提示；点击行其余任意区域平滑滑出右侧活快照抽屉。
+- 任务详情使用贴边侧栏。面板达到 735px 时，左侧放标题、进展、Markdown 说明和活动，右侧放可编辑属性与精确时间。用户可隐藏属性或展开到全宽。手机上属性默认收起。
+- 从列表、看板、表格打开任务时，上一项与下一项沿用打开时的排序。复制的任务链接包含空间和编号，访问者仍需要原空间权限。
+- 详情中的 Cue 操作始终靠近进展。子任务、要点、链接、附件、Git 分区按需展开。子任务查询限定同一空间的直接下级，独立于工作区筛选条件。
+- 活动按版本倒序，支持切换顺序、查看状态流转、Cue 和内容更新。每条记录展示操作者、来源与时间，展开可核对前后值。历史恢复必须明确提示会撤销后续修改，并在确认期间版本变化时阻止继续操作。
 
-### 3.4 浮层 Z-Index 阶梯约定
+### 3.5 编辑与协作
 
-```
-CommandBar (z-30) < Drawer/Sheet (z-40) < Dialog/Modal (z-50)
-< ToastStack (z-70) < Popover/Tooltip (z-75) < Lightbox (z-80)
-< DropdownMenu (z-85) < Select Portal (z-90)
-```
+- 说明、进展、Cue 请求、要点与评论统一使用 Markdown 源文编辑和预览。输入 @ 可按姓名或账号匹配当前空间成员。方向键移动，回车选择，Esc 先关闭候选。
+- 任务说明清单可点选，保存沿用任务版本检查。评论按时间正序独立展示，作者可删除本人评论。历史中的原始差异保留 Markdown 标记。
+- 我的任务按 Cue、进行中、待办排列。飞书与单点登录收在「全局设置 → 账号与通知」，未配置时显示原因。仅本人主动操作时发送测试私聊。
 
----
+## 4. 自解释界面
 
-## 4. Do / Don't 视觉与工程红线
+- 常用操作用简短动词标明结果，如「验收通过」「退回待办」「发起 Cue」。仅图标的次要操作必须有可访问名称和提示。触屏操作不依赖悬停。
+- 数字说明统计对象。侧栏标明 Cue、进行中或未完成。优先级同时显示代号与中文含义。状态不仅依靠颜色表达。
+- 保持设置字段可识别，给出输入示例、默认行为或影响范围。历史恢复入口需说明会一并撤销后续修改。
+- 「新建任务」和快捷键 C 打开同一个表单，默认聚焦标题，空状态提供同一入口。连续创建保留属性，清空标题、说明、Cue 进展和附件。
 
-### Do（必须遵循）
+## 5. 实施约束
 
-- **优先复用原语**：任何新增按钮、输入、弹窗、下拉、Tab、开关、复选框必须优先从 `@/components/ui/` 导入，保持交互手感与聚焦环全站一致。
-- **严守 `@layer` 边界**：全局 reset 写入 `@layer base`，自定义复合样式写入 `@layer components`，绝不在无层级顶层覆盖 Tailwind utilities。
-- **使用语义 Token**：颜色与阴影全部引用 CSS 变量（如 `var(--surface-workspace)`、`var(--shadow-card)`、`var(--cue-bg)`），确保浅色与深色模式自动同步。
-- **保护桌面端洁净度**：移动端专用控件（如侧栏关闭 `×`）在桌面端不得渲染进 DOM 或须严格隐藏；任何弹窗内的下拉与浮层必须通过 Radix Portal 渲染至 `document.body`，做到零裁切。
-
-### Don't（严禁出现）
-
-- **严禁使用浏览器原生 `<select>` 与原生 `<input type="checkbox">`**（一律使用 `CustomSelect` / `Select` 与 `CustomCheckbox` / `Checkbox`）。
-- **严禁使用刺眼死白大画布或 `#000000` 纯黑正文**，禁止给标题添加粗重 `font-bold` / `font-extrabold` 或多余渐变发光特效。
-- **严禁给 Cue 任务铺大块高饱和浊黄底色**，禁止在看板空态渲染 4 个无意义空虚线框（统一走 `SpaceEmptyState`）。
-- **严禁引入重型第三方全套主题库**（如 `@radix-ui/themes`、MUI、Ant Design）破坏轻量级定制与 Tailwind v4 样式控制权。
+- 禁止引入原生 select 和 checkbox，使用现有封装。移动端菜单与关闭入口不得在桌面露出。
+- 组件样式放入 Tailwind 分层。布局使用语义变量，表面用轻描边区分，浮层再增加阴影。避免大面积高饱和背景、标题光效及重复的空看板占位。
+- 审阅时覆盖长任务标题、空状态、分组折叠、行内操作、拖拽、键盘导航、附件、设置和小屏抽屉。检查修改仅影响展示，任务权限、版本冲突和会话行为保持原样。

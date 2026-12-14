@@ -42,16 +42,16 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex flex-col bg-black/88 text-white backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex flex-col bg-[var(--surface-workspace)] text-[var(--text-primary)]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onSelect(null);
       }}
     >
       {/* 顶部工具栏 */}
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
+      <div className="flex items-center justify-between gap-3 flex-wrap px-5 py-3.5 border-b border-[var(--border-default)]">
         <div className="min-w-0">
           <div className="text-sm font-medium truncate">{current.filename}</div>
-          <div className="text-xs text-white/60 flex items-center gap-2 mt-0.5">
+          <div className="text-xs text-[var(--text-muted)] flex flex-wrap break-all items-center gap-2 mt-0.5">
             <span>{current.mime_type}</span>
             <span>·</span>
             <span className="font-seq">{formatBytes(current.size_bytes)}</span>
@@ -69,7 +69,7 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
           <a
             href={current.url}
             download={current.filename}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs bg-white/10 hover:bg-white/20 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs bg-[var(--surface-card)] border border-[var(--control-border)] hover:bg-[var(--surface-hover)] shadow-[var(--shadow-sm)] transition-colors"
           >
             <Download size={14} />
             <span>下载</span>
@@ -78,7 +78,7 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
             <button
               type="button"
               onClick={() => onDelete(current)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs bg-red-500/20 text-red-200 hover:bg-red-500/35 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs bg-[var(--danger-bg)] text-[var(--danger-color)] hover:brightness-95 transition-colors cursor-pointer"
             >
               <Trash2 size={14} />
               <span>删除</span>
@@ -87,7 +87,7 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
           <button
             type="button"
             onClick={() => onSelect(null)}
-            className="rounded-lg p-1.5 bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+            className="rounded-lg p-1.5 bg-[var(--surface-card)] border border-[var(--control-border)] hover:bg-[var(--surface-hover)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
             aria-label="关闭预览"
           >
             <X size={16} />
@@ -109,7 +109,7 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
               const prev = attachments[index - 1];
               if (prev) onSelect(prev.id);
             }}
-            className="absolute left-4 z-10 rounded-full p-2.5 bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+            className="absolute left-4 z-10 rounded-full p-2.5 bg-[var(--surface-card)] border border-[var(--control-border)] hover:bg-[var(--surface-hover)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
             aria-label="上一个附件"
           >
             <ChevronLeft size={20} />
@@ -120,7 +120,7 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
           <img
             src={current.url}
             alt={current.caption ?? current.filename}
-            className="max-h-full max-w-full object-contain rounded-lg shadow-2xl"
+            className="max-h-full max-w-full object-contain rounded-lg shadow-[var(--shadow-md)]"
           />
         ) : isVid ? (
           <video
@@ -128,12 +128,12 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
             src={current.url}
             controls
             autoPlay
-            className="max-h-full max-w-full rounded-lg shadow-2xl bg-black"
+            className="max-h-full max-w-full rounded-lg shadow-[var(--shadow-md)] bg-[var(--bg-subtle)]"
           />
         ) : (
-          <div className="rounded-xl border border-white/15 bg-white/5 px-8 py-10 text-center max-w-md">
+          <div className="rounded-xl border border-[var(--border-default)] bg-[var(--surface-card)] px-8 py-10 text-center max-w-md">
             <p className="text-sm font-medium">{current.filename}</p>
-            <p className="text-xs text-white/60 mt-2">此文件类型暂不支持网页直接预览，可点击上方下载查看。</p>
+            <p className="text-xs text-[var(--text-muted)] mt-2">此文件类型暂不支持网页直接预览，可点击上方下载查看。</p>
           </div>
         )}
 
@@ -144,7 +144,7 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
               const next = attachments[index + 1];
               if (next) onSelect(next.id);
             }}
-            className="absolute right-4 z-10 rounded-full p-2.5 bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+            className="absolute right-4 z-10 rounded-full p-2.5 bg-[var(--surface-card)] border border-[var(--control-border)] hover:bg-[var(--surface-hover)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
             aria-label="下一个附件"
           >
             <ChevronRight size={20} />
@@ -154,7 +154,7 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
 
       {/* 底部多模态摘要说明 */}
       {current.caption && (
-        <div className="px-6 py-3 border-t border-white/10 text-center text-xs text-white/80 bg-black/40">
+        <div className="px-6 py-3 border-t border-[var(--border-default)] text-center text-xs text-[var(--text-secondary)] bg-[var(--surface-card)] max-h-40 overflow-y-auto break-words">
           {current.caption}
         </div>
       )}

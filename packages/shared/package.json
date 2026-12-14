@@ -6,6 +6,7 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./markdown": "./src/markdown.ts",
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
@@ -17,6 +18,9 @@
     "test": "bun test"
   },
   "dependencies": {
+    "remark-gfm": "4",
+    "remark-parse": "11",
+    "unified": "11",
     "zod": "^4.6.7"
   },
   "devDependencies": {

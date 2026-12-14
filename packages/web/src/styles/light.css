@@ -1,0 +1,86 @@
+/* CueDo Light，正式应用与组件展示页共用。 */
+@layer base {
+  :root {
+    color-scheme: light;
+    --radius: 6px;
+    --toolbar-height: 52px;
+    --task-row-height: 44px;
+    --task-group-height: 36px;
+    --surface-shell: #f9f9f9;
+    --surface-workspace: #ffffff;
+    --surface-card: #ffffff;
+    --surface-hover: #f2f2f3;
+    --surface-active: #f2f7fa;
+    --surface-view-selected: #eaebec;
+    --text-primary: #0f0f10;
+    --text-secondary: #313435;
+    --text-muted: #5d6265;
+    --border-subtle: #eaebec;
+    --border-default: #e1e2e3;
+    --border-strong: #a9b2bf;
+    --control-border: #d5d7d9;
+    --accent-bg: #006399;
+    --accent-bg-hover: #005685;
+    --accent-bg-active: #003c5c;
+    --accent-fg: #ffffff;
+    --ring: #006399;
+    --ring-border: #267ca6;
+    --ring-focus: rgb(0 99 153 / 16%);
+    --bg-input: var(--surface-card);
+    --bg-hover: var(--surface-hover);
+    --bg-elevated: var(--surface-card);
+    --bg-subtle: var(--surface-shell);
+    --bg-glass: var(--surface-card);
+    --bg-overlay: rgb(17 24 39 / 30%);
+    --todo-color: #727d8c;
+    --canceled-color: var(--text-muted);
+    --doing-color: #006b91;
+    --doing-bg: #ebf8ff;
+    --doing-border: #c6e3ef;
+    --done-color: #167146;
+    --done-bg: #eff8f0;
+    --done-border: #d1e9da;
+    --cue-dot: #d97706;
+    --cue-color: #9a5207;
+    --cue-bg: #fffbf2;
+    --cue-bg-strong: #fff3d9;
+    --cue-border: #f8dfb3;
+    --danger-color: #bd3033;
+    --danger-bg: #fff2f2;
+    --danger-border: #f6d1d1;
+    --priority-urgent-color: var(--danger-color);
+    --priority-urgent-bg: var(--danger-bg);
+    --priority-urgent-border: var(--danger-border);
+    --priority-high-color: #b45013;
+    --priority-high-bg: #fff5eb;
+    --priority-high-border: #f8d8be;
+    --priority-normal-color: #596578;
+    --priority-normal-bg: #f3f5f8;
+    --priority-normal-border: #dfe4eb;
+    --priority-low-color: #697283;
+    --priority-low-bg: #f6f6f7;
+    --priority-low-border: #ebebed;
+    --shadow-command: 0 2px 6px rgb(22 32 56 / 5%), 0 8px 24px rgb(22 32 56 / 5%);
+    --shadow-sm: 0 2px 8px #2226300b;
+    --shadow-md: 0 2px 5px rgb(22 32 56 / 5%), 0 8px 20px rgb(22 32 56 / 8%);
+    --shadow-dialog: 0 20px 25px -5px #0001, 0 8px 10px -6px #0001;
+    --shadow-drawer: -8px 0 48px #22263012;
+    --shadow-xs: 0 1px 1px #22263004;
+    --shadow-card: 0 1px 2px rgb(22 32 56 / 4%);
+    --bg-active: var(--surface-active);
+    --bg-code: #f5f7fa;
+    --canceled-bg: var(--bg-subtle);
+    --todo-bg: var(--bg-subtle);
+    --todo-border: var(--border-default);
+    --urgent-color: var(--danger-color);
+    --shadow-card-hover: 0 2px 8px rgb(34 38 48 / 6%);
+    --shadow-float: 0 4px 20px rgb(34 38 48 / 6%);
+  }
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
+}

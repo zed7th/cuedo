@@ -341,6 +341,7 @@ beforeAll(() => {
         const payload: GlobalCueResponse = {
           cue_items: allItems.filter((i) => i.status === 'cue'),
           doing_items: allItems.filter((i) => i.status === 'doing'),
+          todo_items: allItems.filter((i) => i.status === 'todo' && i.assignee_id === ACTOR_HUMAN.id),
         };
         return Response.json(payload);
       }
@@ -418,6 +419,8 @@ beforeAll(() => {
             const allowed = new Set(statusesParam.split(','));
             filtered = filtered.filter((i) => allowed.has(i.status));
           }
+          const parent = url.searchParams.get('parent_seq');
+          if (parent) filtered = filtered.filter((i) => i.parent_seq === Number(parent));
           const priority = url.searchParams.get('priority');
           if (priority) filtered = filtered.filter((i) => i.priority === priority);
           const tag = url.searchParams.get('tag');
@@ -863,6 +866,17 @@ describe('核心 CLI 命令与 --json 输出', () => {
     const undoRes = await execCli(['undo', '1', '--event-id', 'ev_test_9', '--json']);
     expect(undoRes.code).toBe(0);
     expect(JSON.parse(undoRes.stdout).reverted_event_id).toBe('ev_test_9');
+  });
+
+  test('ls --parent 只列出指定父任务的直接子任务', async () => {
+    const created = await execCli(['create', '核对导航图标', '--parent', '1', '--json']);
+    expect(created.code).toBe(0);
+    const result = await execCli(['ls', '--parent', '1', '--all', '--json']);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      total: 1,
+      items: [{ parent_seq: 1, title: '核对导航图标' }],
+    });
   });
 
   test('四级优先级徽章格式化（P0 红 / P1 黄 / P2 默认 / P3 灰）与 --priority high 建单/更新/筛选', async () => {

@@ -1,5 +1,6 @@
 import { ITEM_STATUSES, type ItemStatus } from '@cuedo/shared';
-import { Ban, Check, Circle, CircleDot } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { CanceledIcon, CueIcon, DoingIcon, DoneIcon, TodoIcon } from './WorkspaceIcons';
 import { STATUS_META } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import {
@@ -13,78 +14,25 @@ import {
 interface StatusIconProps {
   status: ItemStatus;
   size?: number;
-  pulse?: boolean;
 }
 
-/** 任务状态极简符号（Cue 采用温润琥珀信号微光点） */
-export function StatusIcon({ status, size = 14, pulse = true }: StatusIconProps) {
-  if (status === 'cue') {
-    const dotSize = Math.max(6, Math.round(size * 0.54));
-    return (
-      <span
-        className="relative inline-flex items-center justify-center shrink-0"
-        style={{ width: size, height: size }}
-      >
-        <span
-          className={cn('inline-block rounded-full', pulse && 'cue-dot-pulse')}
-          style={{
-            width: dotSize,
-            height: dotSize,
-            backgroundColor: 'var(--cue-dot)',
-          }}
-        />
-      </span>
-    );
-  }
-  if (status === 'doing') {
-    return (
-      <CircleDot
-        size={size}
-        strokeWidth={1.9}
-        className="shrink-0"
-        style={{ color: 'var(--doing-color)' }}
-      />
-    );
-  }
-  if (status === 'done') {
-    return (
-      <span
-        className="inline-flex items-center justify-center rounded-full shrink-0"
-        style={{
-          width: size,
-          height: size,
-          backgroundColor: 'var(--done-color)',
-          color: '#ffffff',
-        }}
-      >
-        <Check size={Math.max(8, size - 5)} strokeWidth={3} />
-      </span>
-    );
-  }
-  if (status === 'canceled') {
-    return (
-      <Ban
-        size={size}
-        strokeWidth={1.75}
-        className="shrink-0"
-        style={{ color: 'var(--canceled-color)' }}
-      />
-    );
-  }
-  return (
-    <Circle
-      size={size}
-      strokeWidth={1.75}
-      className="shrink-0"
-      style={{ color: 'var(--todo-color)' }}
-    />
-  );
+const statusIcons = {
+  todo: TodoIcon,
+  doing: DoingIcon,
+  cue: CueIcon,
+  done: DoneIcon,
+  canceled: CanceledIcon,
+} satisfies Record<ItemStatus, typeof TodoIcon>;
+
+export function StatusIcon({ status, size = 14 }: StatusIconProps) {
+  const Icon = statusIcons[status];
+  return <Icon size={size} className="shrink-0" color={STATUS_META[status].color} />;
 }
 
 interface StatusBadgeProps {
   status: ItemStatus;
   compact?: boolean;
-  /** 是否使用中文自解释文案（待接球 / 进行中 / 待办 / 已完成） */
+  /** 是否使用中文自解释文案（Cue / 进行中 / 待办 / 已完成） */
   chinese?: boolean;
 }
 
@@ -103,8 +51,8 @@ export function StatusBadge({ status, compact = false, chinese = false }: Status
         border: `1px solid ${meta.border}`,
       }}
     >
-      <StatusIcon status={status} size={compact ? 11 : 12} pulse={status === 'cue'} />
-      <span>{chinese ? meta.cnLabel : meta.label}</span>
+      <StatusIcon status={status} size={compact ? 11 : 12} />
+      <span>{chinese ? meta.groupLabel : meta.label}</span>
     </span>
   );
 }
@@ -115,7 +63,7 @@ interface StatusQuickPickerProps {
   disabled?: boolean;
   includeCanceled?: boolean;
   size?: number;
-  /** 触发形态：icon 纯状态圆点；pill 表格用自解释中文微胶囊 */
+  /** 触发形态：icon 状态图标，pill 表格用图标与中文名称 */
   variant?: 'icon' | 'pill';
 }
 
@@ -128,9 +76,7 @@ export function StatusQuickPicker({
   size = 14,
   variant = 'icon',
 }: StatusQuickPickerProps) {
-  const options = includeCanceled
-    ? ITEM_STATUSES
-    : ITEM_STATUSES.filter((s) => s !== 'canceled');
+  const options = includeCanceled ? ITEM_STATUSES : ITEM_STATUSES.filter((s) => s !== 'canceled');
   const currentMeta = STATUS_META[status];
 
   return (
@@ -139,29 +85,30 @@ export function StatusQuickPicker({
         {variant === 'pill' ? (
           <button
             type="button"
-            title={`状态：${currentMeta.cnLabel}（点击切换）`}
-            aria-label={`切换状态，当前：${currentMeta.cnLabel}`}
+            title={`状态：${currentMeta.groupLabel}（点击切换）`}
+            aria-label={`切换状态，当前：${currentMeta.groupLabel}`}
             onClick={(e) => e.stopPropagation()}
             className={cn(
-              'inline-flex items-center gap-1.5 h-[24px] px-2 rounded-full text-[11.5px] font-medium leading-none select-none whitespace-nowrap transition-all cursor-pointer',
-              'hover:brightness-95 data-[state=open]:ring-[2px] data-[state=open]:ring-[var(--ring-focus)]',
+              'inline-flex items-center gap-1 h-6 px-1.5 rounded-md border border-[var(--border-default)] bg-[var(--surface-card)] text-xs font-medium leading-none select-none whitespace-nowrap transition-all cursor-pointer',
+              status === 'cue'
+                ? 'bg-[var(--cue-bg)] border-[var(--cue-border)] hover:bg-[var(--cue-bg-strong)]'
+                : 'hover:bg-[var(--bg-hover)]',
+              'data-[state=open]:ring-[2px] data-[state=open]:ring-[var(--ring-focus)]',
               'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]',
               'disabled:opacity-50 disabled:cursor-not-allowed',
             )}
             style={{
               color: status === 'todo' ? 'var(--text-secondary)' : currentMeta.color,
-              backgroundColor: currentMeta.bg,
-              border: `1px solid ${currentMeta.border}`,
             }}
           >
-            <StatusIcon status={status} size={11.5} pulse={status === 'cue'} />
+            <StatusIcon status={status} size={14} />
             <span>{currentMeta.cnLabel}</span>
           </button>
         ) : (
           <button
             type="button"
-            title={`状态：${currentMeta.cnLabel}（点击切换）`}
-            aria-label={`切换状态，当前：${currentMeta.cnLabel}`}
+            title={`状态：${currentMeta.groupLabel}（点击切换）`}
+            aria-label={`切换状态，当前：${currentMeta.groupLabel}`}
             onClick={(e) => e.stopPropagation()}
             className={cn(
               'inline-flex items-center justify-center rounded-md p-1 transition-colors cursor-pointer',
@@ -175,11 +122,7 @@ export function StatusQuickPicker({
         )}
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent
-        align="start"
-        className="w-[176px]"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <DropdownMenuContent align="start" className="w-[206px]" onClick={(e) => e.stopPropagation()}>
         <DropdownMenuLabel>任务状态</DropdownMenuLabel>
         {options.map((s) => {
           const active = s === status;
@@ -193,12 +136,10 @@ export function StatusQuickPicker({
               className={cn(active && 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium')}
             >
               <span className="inline-flex items-center gap-2 min-w-0">
-                <StatusIcon status={s} size={12.5} pulse={false} />
-                <span className="text-[var(--text-primary)]">{m.cnLabel}</span>
+                <StatusIcon status={s} size={12.5} />
+                <span className="text-[var(--text-primary)]">{m.groupLabel}</span>
                 {m.label !== m.cnLabel && (
-                  <span className="font-seq text-[10.5px] text-[var(--text-muted)]">
-                    {m.label}
-                  </span>
+                  <span className="font-seq text-[10.5px] text-[var(--text-muted)]">{m.label}</span>
                 )}
               </span>
               {active && <Check size={12} className="shrink-0 text-[var(--text-primary)]" />}

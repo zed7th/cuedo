@@ -169,6 +169,11 @@ export function formatGlobalCue(res: GlobalCueResponse): string {
     }
   }
 
+  if (res.todo_items?.length) {
+    lines.push('', ansi.bold(`我负责的待办 (${res.todo_items.length})`));
+    for (const item of res.todo_items) lines.push(formatItemRow(item, true));
+  }
+
   return lines.join('\n');
 }
 

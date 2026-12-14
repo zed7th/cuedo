@@ -319,6 +319,46 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_pending ON webhook_deliveries(status, next_retry_at);
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_webhook ON webhook_deliveries(webhook_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS identities (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL CHECK (provider IN ('oidc','feishu')),
+  issuer TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  name TEXT NOT NULL,
+  mentions INTEGER NOT NULL DEFAULT 1,
+  cue INTEGER NOT NULL DEFAULT 1,
+  assignments INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_identities_subject ON identities(provider, issuer, subject);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_identities_actor ON identities(actor_id, provider);
+
+CREATE TABLE IF NOT EXISTS item_comments (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  actor_id TEXT NOT NULL REFERENCES actors(id),
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_comments_item ON item_comments(item_id, created_at);
+
+CREATE TABLE IF NOT EXISTS feishu_deliveries (
+  id TEXT PRIMARY KEY,
+  identity_id TEXT NOT NULL REFERENCES identities(id) ON DELETE CASCADE,
+  event_id TEXT NOT NULL,
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  sender_id TEXT NOT NULL REFERENCES actors(id),
+  reason TEXT NOT NULL CHECK (reason IN ('mentions','cue','assignments')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sent','failed')),
+  attempt INTEGER NOT NULL DEFAULT 0,
+  next_at TEXT NOT NULL,
+  error TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_feishu_event ON feishu_deliveries(event_id,identity_id);
+CREATE INDEX IF NOT EXISTS idx_feishu_retry ON feishu_deliveries(status,next_at);
+
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,

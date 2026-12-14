@@ -1,5 +1,6 @@
 import type { ActorSummary, SpaceMember } from '@cuedo/shared';
-import { Bot, Check, UserRound } from 'lucide-react';
+import { Check, UserRound } from 'lucide-react';
+import { AgentIcon } from '@/components/ui/WorkspaceIcons';
 import { formatActorDisplayName, getActorInitials } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import {
@@ -34,7 +35,7 @@ export function ActorBadge({
   if (!actor) {
     if (!placeholder) return null;
     return (
-      <span className="text-[11.5px] select-none text-[var(--text-muted)]">
+      <span className="text-xs select-none text-[var(--text-muted)]">
         {placeholder}
       </span>
     );
@@ -42,7 +43,7 @@ export function ActorBadge({
 
   const display = formatActorDisplayName(actor, actorMap);
   const isAgent = actor.kind === 'agent';
-  const avatarDim = size === 'xs' ? 'size-[17px] text-[9px]' : 'size-5 text-[10px]';
+  const avatarDim = size === 'xs' ? 'size-5 text-[10px]' : 'size-6 text-xs';
 
   if (isAgent) {
     return (
@@ -51,20 +52,18 @@ export function ActorBadge({
         className={cn(
           'inline-flex items-center gap-1 rounded-md select-none bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] min-w-0',
           showHandle ? 'max-w-full' : 'max-w-[200px]',
-          size === 'xs' ? 'px-1.5 py-[2px] text-[11px]' : 'px-2 py-0.5 text-[12px]',
+          size === 'xs' ? 'px-1.5 py-[2px] text-xs' : 'px-2 py-0.5 text-[12px]',
         )}
       >
-        <Bot
+        <AgentIcon
           size={size === 'xs' ? 10.5 : 12}
-          strokeWidth={1.9}
-          className="shrink-0 text-[var(--doing-color)]"
+          className="shrink-0 text-[var(--ring)]"
         />
         <span className="truncate font-normal">
           {display.ownerPrefix && (
-            <>
-              <span className="text-[var(--text-muted)]">{display.ownerPrefix}</span>
-              <span className="mx-1 text-[var(--text-muted)]/60">·</span>
-            </>
+            <span className="actor-owner text-[var(--text-muted)]">
+              {display.ownerPrefix}<span className="mx-1">·</span>
+            </span>
           )}
           <span className="font-medium">{display.primary}</span>
         </span>
@@ -83,7 +82,7 @@ export function ActorBadge({
       className={cn(
         'inline-flex items-center gap-1.5 select-none text-[var(--text-secondary)] min-w-0',
         showHandle ? 'max-w-full' : 'max-w-[180px]',
-        size === 'xs' ? 'text-[11.5px]' : 'text-[12.5px]',
+        size === 'xs' ? 'text-xs' : 'text-[13px]',
       )}
     >
       <span
@@ -97,7 +96,7 @@ export function ActorBadge({
       </span>
       <span className="truncate text-[var(--text-secondary)]">{display.primary}</span>
       {showHandle && (
-        <span className="font-seq text-[11px] shrink-0 text-[var(--text-muted)]">
+        <span className="font-seq text-xs shrink-0 text-[var(--text-muted)]">
           @{actor.handle}
         </span>
       )}
@@ -156,7 +155,7 @@ export function AssigneeQuickPicker({
           {assignee ? (
             <ActorBadge actor={assignee} actorMap={actorMap} size="xs" />
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] group-hover/assignee:text-[var(--text-secondary)] transition-colors select-none">
+            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] group-hover/assignee:text-[var(--text-secondary)] transition-colors select-none">
               <span className="inline-flex items-center justify-center size-[17px] rounded-full border border-dashed border-[var(--border-strong)]/70 shrink-0">
                 <UserRound size={9.5} strokeWidth={1.8} />
               </span>
@@ -207,8 +206,8 @@ export function AssigneeQuickPicker({
             >
               <span className="inline-flex items-center gap-2 min-w-0">
                 {isAgent ? (
-                  <span className="inline-flex items-center justify-center size-[18px] rounded-md bg-[var(--doing-bg)] text-[var(--doing-color)] shrink-0">
-                    <Bot size={11} strokeWidth={1.9} />
+                  <span className="inline-flex items-center justify-center size-[18px] rounded-md bg-[var(--doing-bg)] text-[var(--ring)] shrink-0">
+                    <AgentIcon size={11} />
                   </span>
                 ) : (
                   <span className="inline-flex items-center justify-center size-[18px] rounded-full text-[9.5px] font-medium bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-default)] shrink-0">

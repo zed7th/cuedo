@@ -7,9 +7,18 @@ import type {
   ApiToken,
   AppSettingsView,
   Attachment,
+  AuthProviders,
+  MyConnections,
+  ConnectionResult,
+  ConnectionProvider,
+  StartAuthorization,
+  AuthorizationResponse,
+  FeishuPreferences,
+  ListCommentsResponse,
+  CreateCommentRequest,
+  CreateCommentResponse,
+  DeleteCommentResponse,
   AuthMeResponse,
-  CommandRequest,
-  CommandResponse,
   CreateAgentRequest,
   CreateApiTokenRequest,
   CreateApiTokenResponse,
@@ -27,8 +36,7 @@ import type {
   HealthResponse,
   InviteLink,
   ItemEvent,
-  ItemPriority,
-  ItemStatus,
+  ListItemsQuery,
   ItemWithRelations,
   LoginRequest,
   PublicInviteInfo,
@@ -150,20 +158,32 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 }
 
 /** 任务列表筛选参数 */
-export interface ListItemsParams {
-  statuses?: ItemStatus[];
-  assignee?: string;
-  cue_to?: string;
-  tag?: string;
-  priority?: ItemPriority;
-  keyword?: string;
-  include_canceled?: boolean;
-  limit?: number;
-  offset?: number;
-}
+export type ListItemsParams = ListItemsQuery;
 
 /** CueDo V1 全量类型安全 REST API 客户端 */
+function commentPath(space: string, seq: number) {
+  return `/spaces/${encodeURIComponent(space)}/items/${seq}/comments`;
+}
 export const api = {
+  authProviders: () => request<AuthProviders>('/auth/providers'),
+  authorize: async (body: StartAuthorization) => {
+    const { url } = await request<AuthorizationResponse>('/auth/start', { method: 'POST', body });
+    window.location.assign(url);
+  },
+  connections: () => request<MyConnections>('/me/connections'),
+  disconnect: (provider: ConnectionProvider) =>
+    request<ConnectionResult>('/me/connections/disconnect', { method: 'POST', body: { provider } }),
+  saveFeishu: (body: FeishuPreferences) =>
+    request<ConnectionResult>('/me/feishu', { method: 'PATCH', body }),
+  testFeishu: () => request<ConnectionResult>('/me/feishu/test', { method: 'POST', body: {} }),
+  listComments: (space: string, seq: number) => request<ListCommentsResponse>(commentPath(space, seq)),
+  comment: (space: string, seq: number, body: CreateCommentRequest) =>
+    request<CreateCommentResponse>(commentPath(space, seq), { method: 'POST', body }),
+  deleteComment: (space: string, seq: number, id: string) =>
+    request<DeleteCommentResponse>(commentPath(space, seq) + '/' + encodeURIComponent(id), {
+      method: 'DELETE',
+    }),
+
   // --- 4.1 健康检查与认证 ---
   health(): Promise<HealthResponse> {
     return request<HealthResponse>('/health');
@@ -191,7 +211,7 @@ export const api = {
     return request<AuthMeResponse>('/auth/me');
   },
 
-  // --- 4.2 全局 ⚡ Cue 我的聚合 ---
+  // --- 4.2 跨空间的我的任务 ---
   globalCue(): Promise<GlobalCueResponse> {
     return request<GlobalCueResponse>('/me/cue');
   },
@@ -344,6 +364,7 @@ export const api = {
     params: ListItemsParams = {},
   ): Promise<{ items: ItemWithRelations[]; total: number }> {
     const search = new URLSearchParams();
+    if (params.parent_seq !== undefined) search.set('parent_seq', String(params.parent_seq));
     if (params.statuses && params.statuses.length > 0) {
       search.set('statuses', params.statuses.join(','));
     }
@@ -411,14 +432,6 @@ export const api = {
     return request<UndoResponse>(`/spaces/${encodeURIComponent(spaceIdOrSlug)}/undo`, {
       method: 'POST',
       body: payload,
-    });
-  },
-
-  // --- 4.6 无状态万能命令入口 ---
-  sendCommand(spaceIdOrSlug: string, payload: CommandRequest): Promise<CommandResponse> {
-    return request<CommandResponse>(`/spaces/${encodeURIComponent(spaceIdOrSlug)}/command`, {
-      method: 'POST',
-      body: { source: 'web_chat', ...payload },
     });
   },
 
@@ -559,10 +572,7 @@ export const api = {
     );
   },
 
-  async listWebhookDeliveries(
-    spaceIdOrSlug: string,
-    webhookId: string,
-  ): Promise<WebhookDelivery[]> {
+  async listWebhookDeliveries(spaceIdOrSlug: string, webhookId: string): Promise<WebhookDelivery[]> {
     const res = await request<{ deliveries: WebhookDelivery[] }>(
       `/spaces/${encodeURIComponent(spaceIdOrSlug)}/webhooks/${encodeURIComponent(webhookId)}/deliveries`,
     );

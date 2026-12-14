@@ -234,6 +234,7 @@ export class CueDoClient {
     if (query.statuses && query.statuses.length > 0) {
       params.set('statuses', query.statuses.join(','));
     }
+    if (query.parent_seq !== undefined) params.set('parent_seq', String(query.parent_seq));
     if (query.assignee) params.set('assignee', query.assignee);
     if (query.cue_to) params.set('cue_to', query.cue_to);
     if (query.tag) params.set('tag', query.tag);

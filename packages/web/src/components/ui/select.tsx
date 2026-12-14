@@ -19,12 +19,12 @@ export function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        'w-full inline-flex items-center justify-between gap-2 text-left text-[12.5px] select-none transition-[border-color,box-shadow,background-color] duration-150 cursor-pointer',
+        'w-full inline-flex items-center justify-between gap-2 text-left text-[13px] select-none transition-[border-color,box-shadow,background-color] duration-150 cursor-pointer',
         'disabled:cursor-not-allowed disabled:opacity-50',
         'focus-visible:outline-none focus-visible:border-[var(--ring-border)] focus-visible:ring-[3px] focus-visible:ring-[var(--ring-focus)]',
         variant === 'ghost'
           ? 'h-7 rounded-md px-2 bg-transparent border border-transparent hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]'
-          : 'h-8 rounded-md px-2.5 bg-[var(--bg-input)] border border-[var(--border-default)] shadow-[var(--shadow-xs)] hover:not-disabled:border-[var(--border-strong)] data-[state=open]:border-[var(--ring-border)] data-[state=open]:ring-[3px] data-[state=open]:ring-[var(--ring-focus)]',
+          : 'h-8 rounded-md px-2.5 bg-[var(--bg-input)] border border-[var(--control-border)] shadow-[var(--shadow-xs)] hover:not-disabled:border-[var(--border-strong)] data-[state=open]:border-[var(--ring-border)] data-[state=open]:ring-[3px] data-[state=open]:ring-[var(--ring-focus)]',
         className,
       )}
       {...props}
@@ -95,7 +95,7 @@ export function SelectContent({
         className={cn(
           'relative z-[90] max-h-64 min-w-[10rem] overflow-hidden rounded-lg',
           'bg-[var(--bg-elevated)] text-[var(--text-primary)]',
-          'border border-[var(--border-default)] shadow-[var(--shadow-md)] animate-popover-in',
+          'border border-[var(--control-border)] shadow-[var(--shadow-md)] animate-popover-in',
           position === 'popper' && 'max-w-[calc(100vw-24px)]',
           className,
         )}
@@ -138,7 +138,7 @@ export function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        'relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-md py-1.5 pl-2.5 pr-7 text-[12.5px] text-[var(--text-secondary)] outline-none transition-colors',
+        'relative flex w-full min-h-8 cursor-pointer select-none items-center justify-between gap-2 rounded-sm py-1.5 pl-2.5 pr-7 text-[13px] text-[var(--text-secondary)] outline-none transition-colors',
         'data-[highlighted]:bg-[var(--bg-hover)] data-[highlighted]:text-[var(--text-primary)]',
         'data-[state=checked]:text-[var(--text-primary)] data-[state=checked]:font-medium',
         'data-[disabled]:pointer-events-none data-[disabled]:opacity-40',

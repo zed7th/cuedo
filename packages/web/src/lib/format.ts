@@ -12,6 +12,9 @@ import {
 
 export { ITEM_PRIORITY_META, PRIORITY_WEIGHT };
 
+/** 列表优先显示待验收任务，看板沿用共享的列顺序。 */
+export const STATUS_GROUP_ORDER: readonly ItemStatus[] = ['cue', 'doing', 'todo', 'done', 'canceled'];
+
 /** 状态显示文案（同时提供英文短名与自解释中文标签） */
 export const STATUS_META: Record<
   ItemStatus,
@@ -29,7 +32,7 @@ export const STATUS_META: Record<
     label: 'Todo',
     shortLabel: 'Todo',
     cnLabel: '待办',
-    groupLabel: 'Todo 待办',
+    groupLabel: '待办',
     color: 'var(--todo-color)',
     bg: 'var(--todo-bg)',
     border: 'var(--todo-border)',
@@ -38,7 +41,7 @@ export const STATUS_META: Record<
     label: 'Doing',
     shortLabel: 'Doing',
     cnLabel: '进行中',
-    groupLabel: 'Doing 进行中',
+    groupLabel: '进行中',
     color: 'var(--doing-color)',
     bg: 'var(--doing-bg)',
     border: 'var(--doing-border)',
@@ -46,8 +49,8 @@ export const STATUS_META: Record<
   cue: {
     label: 'Cue',
     shortLabel: 'Cue',
-    cnLabel: '待接球',
-    groupLabel: 'Cue 待接球',
+    cnLabel: 'Cue',
+    groupLabel: 'Cue · 待验收或决策',
     color: 'var(--cue-color)',
     bg: 'var(--cue-bg)',
     border: 'var(--cue-border)',
@@ -56,7 +59,7 @@ export const STATUS_META: Record<
     label: 'Done',
     shortLabel: 'Done',
     cnLabel: '已完成',
-    groupLabel: 'Done 已完成',
+    groupLabel: '已完成',
     color: 'var(--done-color)',
     bg: 'var(--done-bg)',
     border: 'var(--done-border)',
@@ -130,7 +133,7 @@ export const PRIORITY_META: Record<ItemPriority, PriorityDisplayMeta> = {
 
 /** 审计来源中文文案 */
 export const EVENT_SOURCE_LABEL: Record<EventSource, string> = {
-  web_chat: '万能输入框',
+  web_chat: '历史指令',
   ui: '界面操作',
   mcp: 'MCP',
   cli: 'CLI',
@@ -161,12 +164,13 @@ export const LINK_KIND_LABEL: Record<ItemLinkKind, string> = {
 export const DIFF_FIELD_LABEL: Record<string, string> = {
   title: '标题',
   status: '状态',
-  priority: '问题分级',
+  priority: '优先级',
   tags: '标签',
   assignee_id: '负责人',
-  cue_to_id: '呼叫对象',
+  cue_to_id: 'Cue 接收人',
   parent_seq: '父任务',
   due_at: '截止日期',
+  completed_at: '完成时间',
   'snapshot.body': '说明正文',
   'snapshot.notes': '要点约束',
   'snapshot.progress': '最新进展',
@@ -207,7 +211,22 @@ export function formatDateTime(iso: string | null | undefined): string {
   });
 }
 
-/** 格式化截止日期（含是否逾期标记） */
+/** 本地日期供输入框与任务表格共用 */
+export function localDay(iso: string) {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+/** 以用户选择的本地日期结束时刻保存，和列表的逾期判断保持一致。 */
+export function dueAtEndOfDay(day: string) {
+  return day ? new Date(day + 'T23:59:59').toISOString() : null;
+}
+
 export function formatDueDate(iso: string | null | undefined): {
   text: string;
   overdue: boolean;

@@ -16,7 +16,7 @@ export function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-[var(--bg-overlay)] backdrop-blur-[3px]',
+        'fixed inset-0 z-50 bg-[var(--bg-overlay)] backdrop-blur-[8px]',
         'data-[state=open]:animate-in data-[state=closed]:animate-out',
         className,
       )}
@@ -41,7 +41,7 @@ export function DialogContent({
         className={cn(
           'fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg max-h-[86vh] -translate-x-1/2 -translate-y-1/2',
           'flex flex-col rounded-xl bg-[var(--bg-elevated)] text-[var(--text-primary)]',
-          'border border-[var(--border-default)] shadow-[var(--shadow-md)] overflow-hidden outline-none animate-popover-in',
+          'border border-[var(--border-default)] shadow-[var(--shadow-dialog)] overflow-hidden outline-none animate-popover-in',
           className,
         )}
         {...props}
@@ -70,7 +70,7 @@ export function DialogHeader({ className, ...props }: ComponentProps<'div'>) {
     <div
       data-slot="dialog-header"
       className={cn(
-        'flex flex-col gap-0.5 px-5 py-3.5 pr-12 shrink-0 border-b border-[var(--border-subtle)]',
+        'flex flex-col gap-1 px-6 py-5 pr-12 shrink-0 border-b border-[var(--border-subtle)]',
         className,
       )}
       {...props}
@@ -96,7 +96,7 @@ export function DialogTitle({
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        'text-[14.5px] font-medium tracking-[-0.015em] text-[var(--text-primary)] truncate',
+        'text-[17px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] truncate',
         className,
       )}
       {...props}
@@ -111,7 +111,7 @@ export function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn('text-[12px] text-[var(--text-muted)] truncate', className)}
+      className={cn('text-xs text-[var(--text-muted)] break-words', className)}
       {...props}
     />
   );

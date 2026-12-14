@@ -27,7 +27,7 @@ cuedo/
 ### 并行分工边界
 - **`packages/shared`**（已完成）：只包含纯 TypeScript / Zod 契约与无副作用工具函数，严禁引入 DOM / Node / Bun 专属 I/O。
 - **`packages/server`**（`backend` 负责）：实现全部 DB Schema、鉴权隔离、REST API、SSE、无状态决策模型、BlobStore、MCP `/mcp`、Git Issue 双向同步、Outgoing Webhook 队列，并支持生产模式托管 `packages/web/dist` 静态产物。
-- **`packages/web`**（`frontend` 负责）：实现引导初始化/登录/邀请加入、左侧 N Space 频道栏、顶部 `⚡ Cue 我的` 聚合页、Space 内 Todo List / 4 列 Nano 看板拖拽切换、活快照侧边抽屉（含附件预览与折叠 Event 历史）、底部无状态万能输入框（含 `Cmd+V` 贴图、瞬态回执 `[撤销]`、模糊候选卡片、单次查询浮卡）、空间与全局设置（成员/邀请/Agent Token/Git/Webhook/LLM）。
+- **`packages/web`** 实现密码与 OIDC 登录、邀请加入、我的任务、空间列表 / 看板 / 表格、创建弹窗、Markdown、评论、飞书绑定与活动历史。
 - **`packages/cli` + Docker/DevOps**（`cli-devops` 负责）：实现 `cuedo` 全部命令、`cuedo mcp serve`、配置文件管理（`~/.config/cuedo/config.json`）、`Dockerfile`、`docker-compose.yml`、`.env.example` 与 `README.md`。
 
 ---
@@ -303,10 +303,24 @@ cuedo/
 | `POST /api/v1/auth/logout` | Session | 清除 Session Cookie |
 | `GET /api/v1/auth/me` | 需鉴权 | 返回 `{ actor, spaces, cue_summary: { cue_count, doing_count } }` |
 
-### 4.2 全局 `⚡ Cue 我的` 聚合
+#### 外部身份与飞书
+
+[部署步骤与权限](INTEGRATIONS.md)详述身份绑定与提醒。共享契约见 `schemas/collaboration.ts`。新增 `identities`、`feishu_deliveries` 和 `item_comments` 表，沿用空间隔离。
+
+| 路由 | 说明 |
+| --- | --- |
+| `GET /api/v1/auth/providers` | 可用登录方式和显示名 |
+| `POST /api/v1/auth/start` | 按 login、join、link 意图启动授权，绑定须本人会话 |
+| `GET /api/v1/auth/:provider/callback` | 校验浏览器和一次性授权状态后跳转 |
+| `GET /api/v1/me/connections` | 本人的绑定、偏好和最近投递状态 |
+| `POST /api/v1/me/connections/disconnect` | 本人解绑，禁止移除唯一登录方式 |
+| `PATCH /api/v1/me/feishu` | 本人设置 mentions、cue 和 assignments |
+| `POST /api/v1/me/feishu/test` | 向本人绑定的飞书用户发送测试私聊 |
+
+### 4.2 全局「我的任务」聚合
 | 方法与路径 | 鉴权 | 说明 |
 | :--- | :--- | :--- |
-| `GET /api/v1/me/cue` | 需鉴权 | 跨 `effectiveSpaceIds` 返回 `{ cue_items, doing_items }`（按优先级 `urgent` (P0) > `high` (P1) > `normal` (P2) > `low` (P3) 与 `updated_at DESC` 排序，每条附带 `space_slug` / `space_name`） |
+| `GET /api/v1/me/cue` | 需鉴权 | 跨 `effectiveSpaceIds` 返回 `{ cue_items, doing_items, todo_items }`（按优先级 `urgent` (P0) > `high` (P1) > `normal` (P2) > `low` (P3) 与 `updated_at DESC` 排序，每条附带 `space_slug` / `space_name`） |
 
 ### 4.3 空间、成员与免 SMTP 邀请
 | 方法与路径 | 鉴权与权限 | 说明 |
@@ -344,6 +358,9 @@ cuedo/
 | `GET /api/v1/spaces/:spaceId/items/:seq` | 空间成员 | 任务完整详情（含 `snapshot`、`attachments[]`、`external_links[]`、`creator`/`assignee`/`cue_to` 精简信息） |
 | `PATCH /api/v1/spaces/:spaceId/items/:seq` | 空间成员 | 确定性增量更新（传入 `expected_version` 时强校验 CAS，冲突返回 `409 VERSION_CONFLICT` + 最新快照与增量 Diff） |
 | `POST /api/v1/spaces/:spaceId/items/:seq/cue` | 空间成员 | 语义化呼叫接口（置 `status='cue'`，更新 `cue_to_id`、`progress`、`add_links`、`add_notes`，支持 `expected_version`） |
+| `GET /api/v1/spaces/:spaceId/items/:seq/comments` | 空间成员 | 读取评论，按时间正序 |
+| `POST /api/v1/spaces/:spaceId/items/:seq/comments` | 空间成员 | 新增 Markdown 评论，正文上限 8000 字符 |
+| `DELETE /api/v1/spaces/:spaceId/items/:seq/comments/:commentId` | 作者且为空间成员 | 删除本人评论。新增和删除发布 item.comment_changed，不递增任务版本 |
 | `GET /api/v1/spaces/:spaceId/items/:seq/events` | 空间成员 | 读取默认折叠的审计流水（按时间倒序） |
 | `POST /api/v1/spaces/:spaceId/undo` | 空间成员 | 一键撤销：`{ event_id?, target_seq? }`，基于 `event.prev_state` 完整还原并追加一条 `item.reverted` 事件 |
 
@@ -531,7 +548,7 @@ cuedo spaces                              # 列出可见空间
 
 # 人类极速日常
 cuedo "修一下登录 500，先不用兼容旧 Token，指给 @cc"   # 直连无状态决策模型
-cuedo cue                                 # 查看全局 ⚡ Cue 我的（cue + doing）
+cuedo cue                                 # 查看全局 ⚡ Cue 我的（cue + doing + todo）
 cuedo ls [--status todo,doing] [--mine] [--tag auth] [--json]
 cuedo show <seq> [--json]
 cuedo undo [seq]

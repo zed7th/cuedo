@@ -35,7 +35,7 @@ const EMPTY_SENTINEL = '__cuedo_empty__';
  * 全站统一极简自定义下拉菜单（基于 shadcn/ui Select + Radix Portal）
  * - 自动通过哨兵值兼容空字符串筛选选项（如 "全部负责人" / "未指派"）
  * - Radix Portal 渲染至 body，彻底杜绝 Modal / 抽屉内任何 overflow-hidden 裁切
- * - 完整键盘导航、无障碍 ARIA 支持与 Linear Indigo 柔光聚焦
+ * - 完整键盘导航、无障碍 ARIA 支持与蓝色焦点环
  */
 export function CustomSelect<T extends string = string>({
   value,

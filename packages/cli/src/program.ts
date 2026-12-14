@@ -495,6 +495,7 @@ export function createProgram(io: CliIo): Command {
       .option('--mine', '仅看指派给我的任务（等价于 --assignee me）')
       .option('--cue-to <handle>', '按 Cue 呼叫目标 handle 筛选（支持 me）')
       .option('--tag <tag>', '按标签筛选')
+      .option('--parent <seq>', '仅列出此任务的直接子任务')
       .option('--priority <priority>', '按优先级筛选 (urgent|high|normal|low)')
       .option('--keyword <keyword>', '按标题/正文关键词搜索')
       .option('--all', '包含 done 与 canceled 在内的全部状态')
@@ -541,6 +542,7 @@ export function createProgram(io: CliIo): Command {
       statuses,
       assignee,
       cue_to: cueTo,
+      parent_seq: typeof opts.parent === 'string' ? requireSeq(opts.parent, '父任务短号') : undefined,
       tag,
       priority,
       keyword,

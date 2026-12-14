@@ -29,8 +29,8 @@ export function TooltipContent({
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(
-          'z-[75] overflow-hidden rounded-md px-2 py-1 text-[11px] font-medium select-none',
-          'bg-[var(--accent-bg)] text-[var(--accent-fg)] shadow-[var(--shadow-sm)] animate-popover-in',
+          'z-[75] overflow-hidden rounded-md px-2 py-1 text-xs font-medium select-none',
+          'bg-[var(--text-primary)] text-[var(--accent-fg)] shadow-[var(--shadow-sm)] animate-popover-in',
           className,
         )}
         {...props}

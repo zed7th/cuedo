@@ -1,20 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { HANDLE_REGEX, slugifySpaceName } from '@cuedo/shared';
-import { ArrowRight, Moon, Sun, Zap } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/api.ts';
-import type { ThemeMode } from '@/lib/theme.ts';
+import { AuthFrame } from './AuthFrame';
 import { Button } from '../ui/button.tsx';
 import { Input } from '../ui/input.tsx';
 import { Separator } from '../ui/separator.tsx';
 
 interface SetupPageProps {
-  theme: ThemeMode;
-  onToggleTheme: () => void;
   onCompleted: (initialSpaceSlug: string) => void;
 }
 
-/** 首次初始化极简 1 步引导页：设置管理员账号与首个 Space（Linear Light-First L0 外框 + L2 浮起卡片） */
-export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps) {
+export function SetupPage({ onCompleted }: SetupPageProps) {
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
   const [password, setPassword] = useState('');
@@ -71,132 +68,121 @@ export function SetupPage({ theme, onToggleTheme, onCompleted }: SetupPageProps)
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12 relative bg-[var(--surface-shell)]">
-      {/* 右上角主题切换 */}
-      <Button
-        variant="secondary"
-        size="icon"
-        onClick={onToggleTheme}
-        title={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
-        aria-label={theme === 'light' ? '切换深色模式' : '切换亮色模式'}
-        className="fixed top-5 right-5"
-      >
-        {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
-      </Button>
-
-      <div className="w-full max-w-[420px] animate-fade-up">
-        {/* 品牌头 */}
-        <div className="flex flex-col items-center text-center mb-7">
-          <div className="size-10 rounded-xl flex items-center justify-center mb-4 bg-[var(--accent-bg)] text-[var(--cue-dot)] shadow-[var(--shadow-sm)]">
-            <Zap size={18} className="fill-current" />
+    <AuthFrame title="欢迎使用 CueDo" subtitle="创建管理员账号和第一个空间。">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label
+              htmlFor="SetupPage-name"
+              className="block text-[13px] font-medium mb-1.5 text-[var(--text-secondary)]"
+            >
+              你的姓名
+            </label>
+            <Input
+              id="SetupPage-name"
+              inputSize="lg"
+              required
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="例如 Zed"
+            />
           </div>
-          <h1 className="text-[19px] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
-            欢迎使用 CueDo
-          </h1>
-          <p className="text-[12.5px] mt-1.5 leading-relaxed text-[var(--text-muted)]">
-            1 步完成实例初始化：创建管理员账号与首个空间
-          </p>
+          <div>
+            <label
+              htmlFor="SetupPage-handle"
+              className="block text-[13px] font-medium mb-1.5 text-[var(--text-secondary)]"
+            >
+              登录账号
+            </label>
+            <Input
+              id="SetupPage-handle"
+              inputSize="lg"
+              required
+              value={handle}
+              onChange={(e) => setHandle(e.target.value.toLowerCase())}
+              placeholder="例如 zed"
+              className="font-seq"
+            />
+          </div>
         </div>
 
-        {/* L2 纯白浮起表单卡片 */}
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-2xl p-6 space-y-4 bg-[var(--surface-card)] shadow-[var(--shadow-card)]"
-        >
-          <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label
+            htmlFor="SetupPage-password"
+            className="block text-[13px] font-medium mb-1.5 text-[var(--text-secondary)]"
+          >
+            设置密码
+          </label>
+          <Input
+            id="SetupPage-password"
+            inputSize="lg"
+            type="password"
+            required
+            minLength={8}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="至少 8 位字符"
+          />
+        </div>
+
+        <Separator />
+
+        <div className="space-y-3">
+          <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
-                你的姓名
+              <label
+                htmlFor="SetupPage-spaceName"
+                className="block text-[13px] font-medium mb-1.5 text-[var(--text-secondary)]"
+              >
+                首个空间名称
               </label>
               <Input
+                id="SetupPage-spaceName"
                 inputSize="lg"
                 required
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="例如 Zed"
+                value={spaceName}
+                onChange={(e) => handleSpaceNameChange(e.target.value)}
+                placeholder="收件箱"
               />
             </div>
             <div>
-              <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
-                登录账号（handle）
+              <label
+                htmlFor="SetupPage-spaceSlug"
+                className="block text-[13px] font-medium mb-1.5 text-[var(--text-secondary)]"
+              >
+                地址标识（Slug）
               </label>
               <Input
+                id="SetupPage-spaceSlug"
                 inputSize="lg"
                 required
-                value={handle}
-                onChange={(e) => setHandle(e.target.value.toLowerCase())}
-                placeholder="例如 zed"
+                value={spaceSlug}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  setSpaceSlug(e.target.value.toLowerCase());
+                }}
+                placeholder="inbox"
                 className="font-seq"
               />
             </div>
           </div>
+          <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+            地址标识用于空间链接。空间默认仅自己可见，之后可邀请成员或 Agent。
+          </p>
+        </div>
 
-          <div>
-            <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
-              设置密码
-            </label>
-            <Input
-              inputSize="lg"
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="至少 8 位字符"
-            />
+        {error && (
+          <div className="rounded-lg px-3 py-2 text-[12px] bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-color)]">
+            {error}
           </div>
+        )}
 
-          <Separator />
-
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
-                  首个 Space 名称
-                </label>
-                <Input
-                  inputSize="lg"
-                  required
-                  value={spaceName}
-                  onChange={(e) => handleSpaceNameChange(e.target.value)}
-                  placeholder="收件箱"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium mb-1.5 text-[var(--text-secondary)]">
-                  空间 Slug
-                </label>
-                <Input
-                  inputSize="lg"
-                  required
-                  value={spaceSlug}
-                  onChange={(e) => {
-                    setSlugTouched(true);
-                    setSpaceSlug(e.target.value.toLowerCase());
-                  }}
-                  placeholder="inbox"
-                  className="font-seq"
-                />
-              </div>
-            </div>
-            <p className="text-[11.5px] leading-relaxed text-[var(--text-muted)]">
-              Space 彼此平等：仅 1 人时天然私密，邀请人类或外部 Agent 后即成共享空间。
-            </p>
-          </div>
-
-          {error && (
-            <div className="rounded-lg px-3 py-2 text-[12px] bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-color)]">
-              {error}
-            </div>
-          )}
-
-          <Button type="submit" size="lg" disabled={submitting} className="w-full">
-            <span>{submitting ? '正在初始化…' : '创建并进入 CueDo'}</span>
-            <ArrowRight size={14} />
-          </Button>
-        </form>
-      </div>
-    </div>
+        <Button type="submit" size="lg" disabled={submitting} className="w-full">
+          <span>{submitting ? '正在初始化…' : '创建并进入 CueDo'}</span>
+          <ArrowRight size={14} />
+        </Button>
+      </form>
+    </AuthFrame>
   );
 }

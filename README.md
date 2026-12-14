@@ -1,16 +1,15 @@
 # CueDo
 
-> **对人像 Todo + IM 一样零摩擦，对外部 AI Agent 像开放协议一样纯净；只管“意图路由、活快照与 Cue 闭环”，绝不抢“执行大脑”的活。**
+CueDo 是面向 2–9 人团队的自托管任务管理工具。团队可以在列表、看板和表格中跟踪工作，用 **Cue** 请指定成员验收成果或做决定。单容器部署，内置 SQLite 和本地附件存储，保留 MCP、CLI、REST、SSE、Webhook 与 Git Issue 同步。
 
-**CueDo**（`Cue` 呼叫信号 + `Do` 行动执行）是一款面向 **OPC（一人公司）** 与 **≤ 9 人微团队**的自托管 **对话式 Todo + Nano Linear + AI-Native 开放任务总线**。单容器 Docker Compose 一键部署，内置 SQLite WAL 与本地附件存储，原生开放 **MCP、CLI、REST、SSE、Outgoing Webhook 与 Git Issue 双向同步**。
+## 日常使用
 
----
+- 在空间按 `C` 新建任务，只填标题即可。支持粘贴截图、附件和连续创建。看板列头带入状态，任务详情内新建会关联父任务。
+- 「我的任务」聚合待我验收的 Cue、进行中和我负责的待办。这里新建默认指派给自己，空间内新建默认未指派。
+- 描述、进展、要点与评论支持 Markdown、预览和成员补全。任务说明中的清单可以直接勾选。活动历史可查看改动和恢复版本，评论独立保留。
+- 在「全局设置 → 账号与通知」绑定飞书或 OIDC。详见[开通飞书私聊与单点登录](docs/INTEGRATIONS.md)。两项均为可选配置。
+- Web 已暂停对话建单。常规任务管理无需模型，CLI 与 API 保留原有指令接口。
 
-## 核心理念
-
-- **对话即任务，消灭表单**：底部无状态万能输入框，支持自然语言与 `Cmd+V` 贴图多模态输入，一句话完成建单、补充要求、改状态、查询与一键撤销（带紧凑 Diff 回执，绝不沉淀聊天水楼）。
-- **活快照是唯一真相（Living Snapshot）**：每条任务仅维护干净的 `body`、`notes[]`、`progress`、`links[]` 与 `attachments[]`。人类一眼看清现状，外部 Agent 拉取零 Context Rot；审计流水 `events` 默认折叠，专供一键 Undo 与 Webhook 推送。
-- **N 个平等空间 + 全局 `⚡ Cue 我的`**：自由创建任意数量平等 `Space`（单人天然私密，拉人/拉 Agent 即协作）；顶部全局 `⚡ Cue 我的` 跨空间汇总需要你验收/拍板的 `cue` 任务与正在推进的 `doing` 任务；每个空间支持极简列表与 **4 列 Nano 看板（`todo` / `doing` / `cue` / `done`）**。
 - **`cue` 状态与人机同构闭环**：人类与外部 Agent（Claude Code、Antigravity、Codex、OpenClaw 等）在底层均为同构 `Actor`，拥有空间白名单硬隔离的 `cd_` API Token。Agent 干完待验收或遇阻需拍板时，一律调用 `cue_task` 推入 `cue` 呼叫人类（绝不擅自标 `done`），并通过 `expected_version` CAS 乐观锁与 409 Diff 避免覆写人类最新补充的约束。
 
 ---

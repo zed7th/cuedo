@@ -20,7 +20,7 @@ export function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          'z-[75] w-72 rounded-xl bg-[var(--bg-elevated)] p-3.5 text-[var(--text-primary)]',
+          'z-[75] w-72 max-w-[calc(100vw-24px)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-lg bg-[var(--bg-elevated)] p-4 text-[var(--text-primary)]',
           'border border-[var(--border-default)] shadow-[var(--shadow-md)] outline-none animate-popover-in',
           className,
         )}

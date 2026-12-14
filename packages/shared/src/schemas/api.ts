@@ -78,10 +78,11 @@ export const AuthMeResponseSchema = z.object({
 });
 export type AuthMeResponse = z.infer<typeof AuthMeResponseSchema>;
 
-/** 顶部唯一全局收口：⚡ Cue 我的 */
+/** 我的任务按待验收、进行中和待办分组 */
 export const GlobalCueResponseSchema = z.object({
   cue_items: z.array(ItemWithRelationsSchema),
   doing_items: z.array(ItemWithRelationsSchema),
+  todo_items: z.array(ItemWithRelationsSchema),
 });
 export type GlobalCueResponse = z.infer<typeof GlobalCueResponseSchema>;
 
@@ -189,6 +190,7 @@ export type CreateApiTokenResponse = z.infer<typeof CreateApiTokenResponseSchema
 // --- 任务确定性读写与 Undo ---
 
 export const ListItemsQuerySchema = z.object({
+  parent_seq: z.number().int().positive().optional(),
   statuses: z.array(ItemStatusSchema).optional(),
   assignee: z.string().trim().min(1).optional(),
   cue_to: z.string().trim().min(1).optional(),

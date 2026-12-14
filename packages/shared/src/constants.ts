@@ -153,6 +153,7 @@ export const SSE_EVENT_TYPES = [
   'item.status_changed',
   'item.cued',
   'item.reverted',
+  'item.comment_changed',
   'space.updated',
   'space.member_changed',
 ] as const;

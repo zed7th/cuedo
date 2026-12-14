@@ -18,29 +18,10 @@ import {
   type Webhook,
   type WebhookDelivery,
 } from '@cuedo/shared';
-import {
-  Bot,
-  Check,
-  Copy,
-  GitBranch,
-  Link2,
-  Loader2,
-  Plus,
-  Send,
-  Settings2,
-  Trash2,
-  User,
-  UserPlus,
-  Users,
-  Webhook as WebhookIcon,
-} from 'lucide-react';
+import { Check, Copy, GitBranch, Link2, Loader2, Send, Settings2, Trash2, User, UserPlus, Users, Webhook as WebhookIcon } from 'lucide-react';
+import { AddIcon, AgentIcon } from '@/components/ui/WorkspaceIcons';
 import { api, ApiClientError } from '@/lib/api.ts';
-import {
-  copyToClipboard,
-  EVENT_TYPE_LABEL,
-  formatDateTime,
-  formatRelativeTime,
-} from '@/lib/format.ts';
+import { copyToClipboard, EVENT_TYPE_LABEL, formatDateTime, formatRelativeTime } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import { ActorBadge } from '../ui/ActorBadge.tsx';
 import { Badge } from '../ui/badge.tsx';
@@ -74,8 +55,8 @@ const SYNC_DIRECTION_LABELS: Record<SyncDirection, string> = {
 };
 
 const ROLE_OPTIONS: SelectOption<SpaceRole>[] = [
-  { value: 'member', label: 'Member', sublabel: '协作成员' },
-  { value: 'owner', label: 'Owner', sublabel: '管理员' },
+  { value: 'member', label: '成员', sublabel: 'Member' },
+  { value: 'owner', label: '管理员', sublabel: 'Owner' },
 ];
 
 const GIT_PROVIDER_OPTIONS: SelectOption<GitProvider>[] = GIT_PROVIDERS.map((p) => ({
@@ -464,7 +445,7 @@ export function SpaceSettingsModal({
       sublabel: `@${a.handle}`,
       icon:
         a.kind === 'agent' ? (
-          <Bot size={12} className="text-[var(--doing-color)]" />
+          <AgentIcon size={12} className="text-[var(--doing-color)]" />
         ) : (
           <User size={12} className="text-[var(--text-muted)]" />
         ),
@@ -475,7 +456,7 @@ export function SpaceSettingsModal({
     { id: 'members', label: '成员管理', icon: Users },
     { id: 'invites', label: '邀请链接', icon: Link2, ownerOnly: true },
     { id: 'git', label: 'Git 同步', icon: GitBranch },
-    { id: 'webhooks', label: 'Webhooks', icon: WebhookIcon, ownerOnly: true },
+    { id: 'webhooks', label: '事件通知', icon: WebhookIcon, ownerOnly: true },
     { id: 'general', label: '空间信息', icon: Settings2 },
   ];
 
@@ -484,14 +465,21 @@ export function SpaceSettingsModal({
       open={open}
       onClose={onClose}
       title={`空间设置 · ${space.name}`}
-      subtitle={`/${space.slug} · ${space.member_count} 名成员 · 角色：${isOwner ? 'Owner' : 'Member'}`}
+      subtitle={`/${space.slug} · ${space.member_count} 名成员 · ${isOwner ? '空间管理员' : '空间成员'}`}
       maxWidthClass="max-w-3xl"
     >
       {/* 顶部清爽 shadcn Underline Tabs */}
       <Tabs
+        className="sticky top-0 z-10 bg-[var(--surface-card)]"
         value={tab}
         onValueChange={(v) => {
-          if (v === 'members' || v === 'invites' || v === 'git' || v === 'webhooks' || v === 'general') {
+          if (
+            v === 'members' ||
+            v === 'invites' ||
+            v === 'git' ||
+            v === 'webhooks' ||
+            v === 'general'
+          ) {
             setTab(v);
           }
         }}
@@ -503,7 +491,7 @@ export function SpaceSettingsModal({
               const Icon = t.icon;
               return (
                 <TabsTrigger key={t.id} value={t.id} className="shrink-0">
-                  <Icon size={13} strokeWidth={1.85} />
+                  <Icon size={15} strokeWidth={1.85} />
                   <span>{t.label}</span>
                 </TabsTrigger>
               );
@@ -511,14 +499,14 @@ export function SpaceSettingsModal({
         </TabsList>
       </Tabs>
 
-      <div className="p-5 space-y-5">
+      <div className="settings-body p-4 sm:p-6 space-y-5">
         {/* Tab 1: 成员管理 */}
         {tab === 'members' && (
           <div className="space-y-4">
             {isOwner && (
               <form
                 onSubmit={handleAddMember}
-                className="rounded-xl p-3.5 flex flex-wrap items-center gap-2.5 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]"
+                className="rounded-xl p-4 flex flex-wrap items-center gap-2.5 bg-[var(--surface-workspace)] border border-[var(--border-default)]"
               >
                 <UserPlus size={14} className="shrink-0 text-[var(--text-muted)]" />
                 <CustomSelect
@@ -527,8 +515,8 @@ export function SpaceSettingsModal({
                   onChange={setSelectedActorId}
                   placeholder={
                     candidateActorOptions.length > 0
-                      ? '选择已有用户或外部 Agent 加入此空间…'
-                      : '暂无可拉入的站内成员（可使用邀请链接）'
+                      ? '选择要加入空间的用户或 Agent…'
+                      : '没有可添加的成员，请使用邀请链接'
                   }
                   disabled={candidateActorOptions.length === 0}
                   className="flex-1 min-w-[200px]"
@@ -554,7 +542,7 @@ export function SpaceSettingsModal({
                 return (
                   <div
                     key={m.actor_id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-[12.5px]"
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-[13px]"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <ActorBadge actor={m.actor} actorMap={actorMap} showHandle />
@@ -578,8 +566,8 @@ export function SpaceSettingsModal({
                           ariaLabel="修改成员角色"
                         />
                       ) : (
-                        <span className="font-seq text-[11.5px] text-[var(--text-muted)]">
-                          {m.role}
+                        <span className="font-seq text-xs text-[var(--text-muted)]">
+                          {m.role === 'owner' ? '管理员' : '成员'}
                         </span>
                       )}
 
@@ -607,19 +595,18 @@ export function SpaceSettingsModal({
           <div className="space-y-4">
             <form
               onSubmit={handleCreateInvite}
-              className="rounded-xl p-4 space-y-3 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]"
+              className="rounded-xl p-4 space-y-3 bg-[var(--surface-workspace)] border border-[var(--border-default)]"
             >
-              <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
+              <div className="text-[13px] font-medium text-[var(--text-primary)]">
                 生成免邮箱验证的邀请链接
               </div>
-              <p className="text-[11.5px] leading-relaxed text-[var(--text-muted)]">
-                将链接通过微信、飞书或 Slack 发给协作者，打开后无需配置 SMTP 即可直接注册并加入当前空间。
+              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                将链接通过微信、飞书或 Slack 发给协作者，打开后无需配置 SMTP
+                即可直接注册并加入当前空间。
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
-                    加入角色
-                  </label>
+                  <label className="block text-xs mb-1 text-[var(--text-muted)]">加入角色</label>
                   <CustomSelect
                     value={inviteRole}
                     options={ROLE_OPTIONS}
@@ -628,10 +615,14 @@ export function SpaceSettingsModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
+                  <label
+                    htmlFor="SpaceSettingsModal-inviteMaxUses"
+                    className="block text-xs mb-1 text-[var(--text-muted)]"
+                  >
                     使用次数上限（留空不限）
                   </label>
                   <Input
+                    id="SpaceSettingsModal-inviteMaxUses"
                     type="number"
                     min={1}
                     max={1000}
@@ -642,10 +633,14 @@ export function SpaceSettingsModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
+                  <label
+                    htmlFor="SpaceSettingsModal-inviteExpiresHours"
+                    className="block text-xs mb-1 text-[var(--text-muted)]"
+                  >
                     有效期（小时，留空永久）
                   </label>
                   <Input
+                    id="SpaceSettingsModal-inviteExpiresHours"
                     type="number"
                     min={1}
                     max={8760}
@@ -658,7 +653,7 @@ export function SpaceSettingsModal({
               </div>
               <div className="flex justify-end">
                 <Button type="submit">
-                  <Plus size={13} />
+                  <AddIcon size={13} />
                   <span>生成并复制邀请链接</span>
                 </Button>
               </div>
@@ -677,7 +672,9 @@ export function SpaceSettingsModal({
                 {invites.map((inv) => {
                   const fullUrl = inv.invite_url || `${window.location.origin}/invite/${inv.token}`;
                   const revoked = Boolean(inv.revoked_at);
-                  const expired = inv.expires_at ? new Date(inv.expires_at).getTime() < Date.now() : false;
+                  const expired = inv.expires_at
+                    ? new Date(inv.expires_at).getTime() < Date.now()
+                    : false;
                   const exhausted = inv.max_uses !== null && inv.used_count >= inv.max_uses;
                   const inactive = revoked || expired || exhausted;
 
@@ -694,16 +691,16 @@ export function SpaceSettingsModal({
                           <span className="font-seq truncate max-w-[340px] text-[var(--text-primary)]">
                             {fullUrl}
                           </span>
-                          <Badge variant="secondary" className="text-[10.5px]">
-                            {inv.role}
+                          <Badge variant="secondary" className="text-[11px]">
+                            {inv.role === 'owner' ? '管理员' : '成员'}
                           </Badge>
                           {inactive && (
-                            <Badge variant="destructive" className="text-[10.5px]">
+                            <Badge variant="destructive" className="text-[11px]">
                               {revoked ? '已吊销' : exhausted ? '已用尽' : '已过期'}
                             </Badge>
                           )}
                         </div>
-                        <div className="text-[11px] text-[var(--text-muted)]">
+                        <div className="text-xs text-[var(--text-muted)]">
                           已使用 <span className="font-seq">{inv.used_count}</span>
                           {inv.max_uses ? ` / ${inv.max_uses}` : ' 次'} ·{' '}
                           {inv.expires_at ? `过期于 ${formatDateTime(inv.expires_at)}` : '永不过期'}
@@ -796,16 +793,14 @@ export function SpaceSettingsModal({
             {isOwner && (
               <form
                 onSubmit={handleCreateGit}
-                className="rounded-xl p-4 space-y-3 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]"
+                className="rounded-xl p-4 space-y-3 bg-[var(--surface-workspace)] border border-[var(--border-default)]"
               >
-                <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                <div className="text-[13px] font-medium text-[var(--text-primary)]">
                   绑定 Git 仓库（支持 GitHub / GitLab / Gitea 双向防回环同步）
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
-                      托管平台
-                    </label>
+                    <label className="block text-xs mb-1 text-[var(--text-muted)]">托管平台</label>
                     <CustomSelect
                       value={gitProvider}
                       options={GIT_PROVIDER_OPTIONS}
@@ -814,10 +809,14 @@ export function SpaceSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
+                    <label
+                      htmlFor="SpaceSettingsModal-gitRepo"
+                      className="block text-xs mb-1 text-[var(--text-muted)]"
+                    >
                       仓库路径（owner/repo）
                     </label>
                     <Input
+                      id="SpaceSettingsModal-gitRepo"
                       required
                       value={gitRepo}
                       onChange={(e) => setGitRepo(e.target.value)}
@@ -826,10 +825,14 @@ export function SpaceSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
+                    <label
+                      htmlFor="SpaceSettingsModal-gitToken"
+                      className="block text-xs mb-1 text-[var(--text-muted)]"
+                    >
                       Personal Access Token
                     </label>
                     <Input
+                      id="SpaceSettingsModal-gitToken"
                       type="password"
                       required
                       value={gitToken}
@@ -839,10 +842,14 @@ export function SpaceSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
+                    <label
+                      htmlFor="SpaceSettingsModal-gitBaseUrl"
+                      className="block text-xs mb-1 text-[var(--text-muted)]"
+                    >
                       自建实例地址（GitHub 留空）
                     </label>
                     <Input
+                      id="SpaceSettingsModal-gitBaseUrl"
                       type="url"
                       value={gitBaseUrl}
                       onChange={(e) => setGitBaseUrl(e.target.value)}
@@ -851,9 +858,7 @@ export function SpaceSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
-                      同步方向
-                    </label>
+                    <label className="block text-xs mb-1 text-[var(--text-muted)]">同步方向</label>
                     <CustomSelect
                       value={gitDirection}
                       options={SYNC_DIRECTION_OPTIONS}
@@ -862,10 +867,14 @@ export function SpaceSettingsModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] mb-1 text-[var(--text-muted)]">
+                    <label
+                      htmlFor="SpaceSettingsModal-gitCueLabel"
+                      className="block text-xs mb-1 text-[var(--text-muted)]"
+                    >
                       Cue 状态映射 Label（留空不打标）
                     </label>
                     <Input
+                      id="SpaceSettingsModal-gitCueLabel"
                       value={gitCueLabel}
                       onChange={(e) => setGitCueLabel(e.target.value)}
                       placeholder="cue"
@@ -881,7 +890,7 @@ export function SpaceSettingsModal({
                     label="新建任务自动推送创建远程 Issue"
                   />
                   <Button type="submit" className="shrink-0">
-                    <Plus size={13} />
+                    <AddIcon size={13} />
                     <span>绑定仓库</span>
                   </Button>
                 </div>
@@ -904,7 +913,7 @@ export function SpaceSettingsModal({
                   return (
                     <div
                       key={g.id}
-                      className="rounded-xl p-3.5 text-[12px] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[var(--surface-card)] border border-[var(--border-subtle)]"
+                      className="rounded-xl p-4 text-[12px] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[var(--surface-card)] border border-[var(--border-subtle)]"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -914,16 +923,16 @@ export function SpaceSettingsModal({
                           <span className="font-seq font-medium text-[var(--text-primary)]">
                             {g.repo}
                           </span>
-                          <span className="text-[11px] text-[var(--text-muted)]">
+                          <span className="text-xs text-[var(--text-muted)]">
                             · {SYNC_DIRECTION_LABELS[g.sync_direction]}
                           </span>
                           {g.cue_label && (
-                            <Badge variant="cue" className="text-[10.5px]">
+                            <Badge variant="cue" className="text-[11px]">
                               label:{g.cue_label}
                             </Badge>
                           )}
                         </div>
-                        <div className="text-[11px] font-seq truncate text-[var(--text-muted)]">
+                        <div className="text-xs font-seq truncate text-[var(--text-muted)]">
                           入站 Webhook: {whUrlDisplay}
                         </div>
                       </div>
@@ -932,7 +941,9 @@ export function SpaceSettingsModal({
                         <Button
                           variant="secondary"
                           size="xs"
-                          onClick={() => void handleCopy(`git-${g.id}`, whUrlDisplay, 'Webhook URL 已复制')}
+                          onClick={() =>
+                            void handleCopy(`git-${g.id}`, whUrlDisplay, 'Webhook URL 已复制')
+                          }
                         >
                           <Copy size={11} />
                           <span>复制回调</span>
@@ -945,7 +956,7 @@ export function SpaceSettingsModal({
                                 onCheckedChange={() => void handleToggleGit(g)}
                                 aria-label={g.enabled ? '暂停同步' : '启用同步'}
                               />
-                              <span className="text-[11px] text-[var(--text-muted)]">
+                              <span className="text-xs text-[var(--text-muted)]">
                                 {g.enabled ? '启用' : '暂停'}
                               </span>
                             </div>
@@ -974,41 +985,51 @@ export function SpaceSettingsModal({
           <div className="space-y-4">
             <form
               onSubmit={handleCreateWebhook}
-              className="rounded-xl p-4 space-y-3 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]"
+              className="rounded-xl p-4 space-y-3 bg-[var(--surface-workspace)] border border-[var(--border-default)]"
             >
-              <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
-                新增 Outgoing Webhook（HMAC-SHA256 签名 + 指数退避重试）
+              <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                添加 Webhook，将选中的任务事件发送到外部服务
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label className="grid gap-1 text-xs text-[var(--text-secondary)]">
+                  通知名称
+                  <Input
+                    required
+                    value={whName}
+                    onChange={(e) => setWhName(e.target.value)}
+                    placeholder="名称，如 飞书群通知机器人"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs text-[var(--text-secondary)]">
+                  接收地址（URL）
+                  <Input
+                    type="url"
+                    required
+                    value={whUrl}
+                    onChange={(e) => setWhUrl(e.target.value)}
+                    placeholder="https://example.com/webhook"
+                    className="font-seq"
+                  />
+                </label>
+              </div>
+              <label className="grid gap-1 text-xs text-[var(--text-secondary)]">
+                签名密钥（选填）
                 <Input
-                  required
-                  value={whName}
-                  onChange={(e) => setWhName(e.target.value)}
-                  placeholder="名称，如 飞书群通知机器人"
-                />
-                <Input
-                  type="url"
-                  required
-                  value={whUrl}
-                  onChange={(e) => setWhUrl(e.target.value)}
-                  placeholder="https://example.com/webhook"
+                  value={whSecret}
+                  onChange={(e) => setWhSecret(e.target.value)}
+                  placeholder="至少 8 位，留空则自动生成"
                   className="font-seq"
                 />
-              </div>
-              <Input
-                value={whSecret}
-                onChange={(e) => setWhSecret(e.target.value)}
-                placeholder="签名密钥（可选，至少 8 位，留空服务端自动生成）"
-                className="font-seq"
-              />
+              </label>
               <div>
-                <div className="text-[11.5px] mb-1.5 text-[var(--text-muted)]">订阅事件</div>
+                <div className="text-xs mb-1.5 text-[var(--text-muted)]">订阅事件</div>
                 <div className="flex flex-wrap gap-1.5">
                   {(['*', ...EVENT_TYPES] as const).map((ev) => {
                     const checked = whEvents.includes(ev);
                     return (
                       <button
                         key={ev}
+                        aria-pressed={checked}
                         type="button"
                         onClick={() => {
                           if (ev === '*') {
@@ -1016,14 +1037,12 @@ export function SpaceSettingsModal({
                           } else {
                             const withoutStar = whEvents.filter((x) => x !== '*');
                             setWhEvents(
-                              checked
-                                ? withoutStar.filter((x) => x !== ev)
-                                : [...withoutStar, ev],
+                              checked ? withoutStar.filter((x) => x !== ev) : [...withoutStar, ev],
                             );
                           }
                         }}
                         className={cn(
-                          'rounded-lg px-2.5 py-1 text-[11.5px] cursor-pointer transition-colors border',
+                          'rounded-lg px-2.5 py-1 text-xs cursor-pointer transition-colors border',
                           checked
                             ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)] border-[var(--accent-bg)]'
                             : 'bg-[var(--surface-card)] text-[var(--text-secondary)] border-[var(--border-default)] hover:border-[var(--border-strong)]',
@@ -1037,7 +1056,7 @@ export function SpaceSettingsModal({
               </div>
               <div className="flex justify-end">
                 <Button type="submit">
-                  <Plus size={13} />
+                  <AddIcon size={13} />
                   <span>创建 Webhook</span>
                 </Button>
               </div>
@@ -1049,7 +1068,7 @@ export function SpaceSettingsModal({
               </div>
             ) : webhooks.length === 0 ? (
               <div className="py-5 text-center text-[12px] text-[var(--text-muted)]">
-                暂无 Outgoing Webhook 配置。
+                还没有配置事件通知。
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -1065,15 +1084,15 @@ export function SpaceSettingsModal({
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2">
                             <span className="font-medium text-[var(--text-primary)]">{wh.name}</span>
-                            <Badge variant={wh.enabled ? 'done' : 'subtle'} className="text-[10.5px]">
+                            <Badge variant={wh.enabled ? 'done' : 'subtle'} className="text-[11px]">
                               {wh.enabled ? '启用中' : '已停用'}
                             </Badge>
                           </div>
-                          <div className="font-seq text-[11px] truncate text-[var(--text-muted)]">
+                          <div className="font-seq text-xs truncate text-[var(--text-muted)]">
                             {wh.url}
                           </div>
                           {wh.secret && (
-                            <div className="font-seq text-[10.5px] text-[var(--cue-color)]">
+                            <div className="font-seq text-[11px] text-[var(--cue-color)]">
                               签名密钥：{wh.secret}
                             </div>
                           )}
@@ -1110,7 +1129,10 @@ export function SpaceSettingsModal({
                                 });
                                 setWebhooks((prev) => prev.map((x) => (x.id === wh.id ? upd : x)));
                               } catch (err) {
-                                onNotify('error', err instanceof ApiClientError ? err.message : '操作失败');
+                                onNotify(
+                                  'error',
+                                  err instanceof ApiClientError ? err.message : '操作失败',
+                                );
                               }
                             }}
                           />
@@ -1123,7 +1145,10 @@ export function SpaceSettingsModal({
                                 setWebhooks((prev) => prev.filter((x) => x.id !== wh.id));
                                 onNotify('success', 'Webhook 已删除');
                               } catch (err) {
-                                onNotify('error', err instanceof ApiClientError ? err.message : '删除失败');
+                                onNotify(
+                                  'error',
+                                  err instanceof ApiClientError ? err.message : '删除失败',
+                                );
                               }
                             }}
                             className="text-[var(--danger-color)] hover:text-[var(--danger-color)] hover:bg-[var(--danger-bg)]"
@@ -1137,14 +1162,14 @@ export function SpaceSettingsModal({
                       {expanded && (
                         <div className="px-3.5 py-2.5 space-y-1.5 bg-[var(--bg-subtle)] border-t border-[var(--border-subtle)]">
                           {logs.length === 0 ? (
-                            <div className="text-[11px] py-2 text-center text-[var(--text-muted)]">
+                            <div className="text-xs py-2 text-center text-[var(--text-muted)]">
                               暂无投递日志
                             </div>
                           ) : (
                             logs.slice(0, 10).map((d) => (
                               <div
                                 key={d.id}
-                                className="flex items-center justify-between gap-2 text-[11px]"
+                                className="flex items-center justify-between gap-2 text-xs"
                               >
                                 <div className="flex items-center gap-2 min-w-0">
                                   <Badge
@@ -1190,10 +1215,14 @@ export function SpaceSettingsModal({
             <form onSubmit={handleSaveGeneral} className="space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
+                  <label
+                    htmlFor="SpaceSettingsModal-name"
+                    className="block text-[13px] font-medium mb-1 text-[var(--text-secondary)]"
+                  >
                     空间名称
                   </label>
                   <Input
+                    id="SpaceSettingsModal-name"
                     required
                     disabled={!isOwner}
                     value={name}
@@ -1201,10 +1230,14 @@ export function SpaceSettingsModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
-                    Slug
+                  <label
+                    htmlFor="SpaceSettingsModal-slug"
+                    className="block text-[13px] font-medium mb-1 text-[var(--text-secondary)]"
+                  >
+                    空间地址标识（Slug）
                   </label>
                   <Input
+                    id="SpaceSettingsModal-slug"
                     required
                     disabled={!isOwner}
                     value={slug}
@@ -1214,7 +1247,7 @@ export function SpaceSettingsModal({
                 </div>
               </div>
               <div>
-                <label className="block text-[12px] font-medium mb-1 text-[var(--text-secondary)]">
+                <label className="block text-[13px] font-medium mb-1 text-[var(--text-secondary)]">
                   空间简介
                 </label>
                 <Textarea
@@ -1236,10 +1269,10 @@ export function SpaceSettingsModal({
 
             {isOwner && (
               <div className="rounded-xl p-4 space-y-2.5 bg-[var(--danger-bg)] border border-[var(--danger-border)]">
-                <div className="text-[12.5px] font-medium text-[var(--danger-color)]">
+                <div className="text-[13px] font-medium text-[var(--danger-color)]">
                   危险操作：删除空间
                 </div>
-                <p className="text-[11.5px] text-[var(--text-secondary)]">
+                <p className="text-xs text-[var(--text-secondary)]">
                   删除后将级联清除该空间下所有任务、审计事件、附件和集成配置，且无法恢复。
                 </p>
                 {confirmDelete ? (
@@ -1256,11 +1289,7 @@ export function SpaceSettingsModal({
                     </Button>
                   </div>
                 ) : (
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => setConfirmDelete(true)}
-                  >
+                  <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)}>
                     删除此空间
                   </Button>
                 )}
