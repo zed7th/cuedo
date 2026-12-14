@@ -95,7 +95,6 @@ export const EVENT_TYPES = [
   'item.status_changed',
   'item.cued',
   'item.assigned',
-  'item.reverted',
   'external.synced',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
@@ -133,13 +132,12 @@ export type LlmProvider = (typeof LLM_PROVIDERS)[number];
 export const ROUTER_CONFIDENCES = ['high', 'medium', 'low'] as const;
 export type RouterConfidence = (typeof ROUTER_CONFIDENCES)[number];
 
-/** 决策模型 6 个正交原子动作名 */
+/** 决策模型动作名 */
 export const ROUTER_ACTION_TYPES = [
   'create',
   'update',
   'set_status',
   'query',
-  'undo',
   'clarify',
 ] as const;
 export type RouterActionType = (typeof ROUTER_ACTION_TYPES)[number];
@@ -152,7 +150,6 @@ export const SSE_EVENT_TYPES = [
   'item.updated',
   'item.status_changed',
   'item.cued',
-  'item.reverted',
   'item.comment_changed',
   'space.updated',
   'space.member_changed',
@@ -171,6 +168,7 @@ export const API_ERROR_CODES = [
   'SETUP_REQUIRED',
   'ALREADY_INITIALIZED',
   'PAYLOAD_TOO_LARGE',
+  'RATE_LIMITED',
   'LLM_ERROR',
   'INTERNAL_ERROR',
 ] as const;

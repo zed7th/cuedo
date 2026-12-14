@@ -38,7 +38,7 @@ interface LoadedImagePart {
   base64: string;
 }
 
-/** 构造无状态决策路由模型的 System Prompt（严格 6 个正交原子动作） */
+/** 构造无状态决策路由模型的 System Prompt */
 function buildRouterSystemPrompt(): string {
   return `你是 CueDo 的无状态任务决策路由引擎。你必须将用户的一句话指令（及可选截图/附件）准确路由为 1~10 个正交原子动作，并仅输出合法的 JSON 对象（不要输出 Markdown 代码块或任何多余解释）。
 
@@ -49,7 +49,7 @@ function buildRouterSystemPrompt(): string {
   "reply": "一句话简洁中文执行回执（<=120字）"
 }
 
-## 6 个正交原子动作（type）
+## 可用动作（type）
 1. "create": 新建任务
    { "type": "create", "temp_ref"?: "$new_1", "title": "一句话标题", "status"?: "todo"|"doing"|"cue"|"done", "priority"?: "urgent"|"high"|"normal"|"low", "tags"?: ["auth"], "assignee"?: "handle"|null, "cue_to"?: "handle"|null, "parent_seq"?: 12|"$new_1"|null, "due_at"?: "ISO8601"|null, "body"?: "背景与目标", "notes"?: ["验收要点"], "progress"?: "最新进展"|null, "links"?: [{"label":"","uri":"","kind":"pr"|"commit"|"file"|"url"}], "attachment_ids"?: ["id"], "attachment_captions"?: { "attachment_id": "简短图注" } }
 2. "update": 增量更新任务（保留未提及字段）
@@ -58,9 +58,7 @@ function buildRouterSystemPrompt(): string {
    { "type": "set_status", "target_seq": 12|"$new_1", "status": "todo"|"doing"|"cue"|"done"|"canceled", "cue_to"?: "handle"|null, "progress"?: "..."|null, "add_links"?: [...] }
 4. "query": 结构化查询（由后端直查 SQLite）
    { "type": "query", "statuses"?: [...], "assignee"?: "handle"|"me"|"unassigned", "cue_to"?: "handle"|"me", "tag"?: "...", "priority"?: "urgent"|"high"|"normal"|"low", "keyword"?: "...", "due_before"?: "ISO8601", "limit"?: 30 }
-5. "undo": 撤销最近变更
-   { "type": "undo", "target_seq"?: 12 }
-6. "clarify": 仅当用户指代严重模糊且无法从上下文或 focused_item_seq 确定目标任务时产出
+5. "clarify": 仅当用户指代严重模糊且无法从上下文或 focused_item_seq 确定目标任务时产出
    { "type": "clarify", "reason": "说明模糊点", "candidates": [{"seq": 12, "title": "...", "status": "todo"}], "allow_create_new": true|false, "pending_action": { "type": "update"|"set_status"|"create", "target_seq": 0, ... }, "fallback_create_action"?: { "type": "create", ... } }
 
 ## 核心规则
@@ -118,18 +116,7 @@ export function parseFallbackCommand(
   const attachmentIds = input.attachment_ids ?? [];
   const focusedSeq = input.focused_item_seq ?? null;
 
-  // 1. 撤销指令：undo / 撤销 / 撤回 [可选 #seq]
-  const undoMatch = /^(?:undo|撤销|撤回)(?:\s+#?(\d+))?$/i.exec(text);
-  if (undoMatch) {
-    const seq = undoMatch[1] ? Number.parseInt(undoMatch[1], 10) : undefined;
-    return {
-      confidence: 'high',
-      actions: [{ type: 'undo', ...(seq ? { target_seq: seq } : {}) }],
-      reply: seq ? `已撤销 #${seq} 的最近一次变更` : '已撤销最近一次变更',
-    };
-  }
-
-  // 2. 查询指令：? 关键词 / ？关键词 / /q 关键词 / 查 关键词
+  // 1. 查询指令：? 关键词 / ？关键词 / /q 关键词 / 查 关键词
   const queryMatch = /^(?:[?？]|\/q|查询?|搜(?:索)?)\s*(.*)$/i.exec(text);
   if (queryMatch) {
     const keyword = (queryMatch[1] ?? '').trim();
@@ -146,7 +133,7 @@ export function parseFallbackCommand(
     };
   }
 
-  // 3. 状态流转（形式 A）：#<seq> <status> [@cue_to] [说明...]
+  // 2. 状态流转（形式 A）：#<seq> <status> [@cue_to] [说明...]
   const statusAfterSeq =
     /^#?(\d+)\s+(todo|doing|cue|done|canceled|cancel|待办|重开|退回|开始|在做|进行中|完成|过了|通过|搞定|取消|作废|验收|过目|呼叫)(?:\s+(.*))?$/i.exec(
       text,
@@ -173,7 +160,7 @@ export function parseFallbackCommand(
     }
   }
 
-  // 4. 状态流转（形式 B）：完成 #1 / 过了 #1 / 开始 #1 / cue #1 @zed 原因 / 取消 #1
+  // 3. 状态流转（形式 B）：完成 #1 / 过了 #1 / 开始 #1 / cue #1 @zed 原因 / 取消 #1
   const statusBeforeSeq =
     /^(todo|doing|cue|done|canceled|cancel|待办|重开|退回|开始|在做|进行中|完成|过了|通过|搞定|取消|作废|验收|过目|呼叫)\s+#?(\d+)(?:\s+(.*))?$/i.exec(
       text,
@@ -200,7 +187,7 @@ export function parseFallbackCommand(
     }
   }
 
-  // 5. 若前端聚焦了某条任务，支持直接说“完成 / 过了 / 开始 / 取消 / cue @zed 原因”
+  // 4. 若前端聚焦了某条任务，支持直接说“完成 / 过了 / 开始 / 取消 / cue @zed 原因”
   if (focusedSeq) {
     const focusedStatusMatch =
       /^(todo|doing|cue|done|canceled|cancel|待办|重开|退回|开始|在做|进行中|完成|过了|通过|搞定|取消|作废|验收|过目|呼叫)(?:\s+(.*))?$/i.exec(
@@ -228,7 +215,7 @@ export function parseFallbackCommand(
     }
   }
 
-  // 6. 默认回退为新建任务：首行作标题，其余行入 body，自动提取 @handle / #tag / 优先级 / 附件
+  // 5. 默认回退为新建任务：首行作标题，其余行入 body，自动提取 @handle / #tag / 优先级 / 附件
   const lines = text ? text.split(/\r?\n/) : [];
   let titleLine = (lines[0] ?? '').trim();
   const bodyLines = lines.slice(1).join('\n').trim();
@@ -781,7 +768,6 @@ export class LlmRouterService {
   ): Promise<CommandResponse> {
     const tempRefMap = new Map<string, number>();
     const executedActions: ExecutedActionResult[] = [];
-    const undoableEventIds: string[] = [];
     let queryResult: ItemWithRelations[] | undefined;
     let clarification: ClarifyAction | null = null;
 
@@ -825,7 +811,6 @@ export class LlmRouterService {
         if (action.temp_ref) {
           tempRefMap.set(action.temp_ref, created.item.seq);
         }
-        undoableEventIds.push(created.event_id);
         executedActions.push({
           type: 'create',
           item: created.item,
@@ -890,7 +875,6 @@ export class LlmRouterService {
           },
           source,
         );
-        undoableEventIds.push(updated.event_id);
         executedActions.push({
           type: 'update',
           item: updated.item,
@@ -916,7 +900,6 @@ export class LlmRouterService {
           },
           source,
         );
-        undoableEventIds.push(updated.event_id);
         executedActions.push({
           type: 'set_status',
           item: updated.item,
@@ -947,21 +930,6 @@ export class LlmRouterService {
         continue;
       }
 
-      if (action.type === 'undo') {
-        const undone = this.itemService.undo(
-          space,
-          actorId,
-          { target_seq: action.target_seq },
-          source,
-        );
-        executedActions.push({
-          type: 'undo',
-          item: undone.item,
-          event_id: undone.new_event_id,
-        });
-        continue;
-      }
-
       if (action.type === 'clarify') {
         clarification = action;
         executedActions.push({ type: 'clarify' });
@@ -982,7 +950,6 @@ export class LlmRouterService {
       executed_actions: executedActions,
       ...(queryResult !== undefined ? { query_result: queryResult } : {}),
       clarification,
-      undoable_event_ids: undoableEventIds,
     };
   }
 

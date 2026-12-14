@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { identityTone } from '@/lib/format';
 import { cn } from '@/lib/utils.ts';
 
 const badgeVariants = cva(
@@ -11,6 +12,7 @@ const badgeVariants = cva(
         secondary:
           'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-subtle)]',
         subtle: 'bg-[var(--bg-subtle)] text-[var(--text-muted)]',
+        tag: 'rounded-sm bg-[var(--surface-hover)] px-1.5 py-0.5 text-[var(--text-muted)] font-normal leading-[14px]',
         outline:
           'bg-[var(--surface-card)] text-[var(--text-secondary)] border border-[var(--border-default)]',
         cue: 'bg-[var(--cue-bg)] text-[var(--cue-color)] border border-[var(--cue-border)]',
@@ -34,9 +36,18 @@ export function Badge({ className, variant, ...props }: BadgeProps) {
   return (
     <span
       data-slot="badge"
+      data-variant={variant}
       className={cn(badgeVariants({ variant }), className)}
       {...props}
     />
+  );
+}
+
+export function TaskTag({ name, className }: { name: string; className?: string }) {
+  return (
+    <Badge variant="tag" title={name} data-tone={identityTone(name)} className={className}>
+      <span className="truncate">{name}</span>
+    </Badge>
   );
 }
 

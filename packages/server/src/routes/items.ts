@@ -4,7 +4,7 @@ import {
   CueItemRequestSchema,
   ItemPrioritySchema,
   ItemStatusSchema,
-  UndoRequestSchema,
+  TaskContextQuerySchema,
   UpdateItemRequestSchema,
   type ItemStatus,
   type ListItemsQuery,
@@ -19,10 +19,23 @@ import {
 } from '../middleware/auth.ts';
 import { parseJsonBody, parseSeqParam } from './validation.ts';
 
-/** 注册任务确定性 CRUD、Cue 呼叫、审计事件流水与一键 Undo 路由 */
+/** 注册任务确定性 CRUD、Cue 呼叫、审计事件流水路由 */
 export function createItemRoutes(ctx: AppContext): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const requireAuth = createRequireAuthMiddleware(ctx.db, ctx.settings);
+
+  /** 会话接续仅返回指定空间中与当前身份有关的任务。 */
+  app.get('/spaces/:spaceId/context', requireAuth, (c) => {
+    const auth = getAuth(c);
+    const { space } = resolveSpaceOrThrow(ctx.db, c.req.param('spaceId'), auth);
+    const { limit, offset } = c.req.query();
+    const query = TaskContextQuerySchema.safeParse({
+      limit: limit === undefined ? undefined : Number(limit),
+      offset: offset === undefined ? undefined : Number(offset),
+    });
+    if (!query.success) throw Errors.validation('limit 必须为 1–50 的整数，offset 必须为非负整数');
+    return c.json(ctx.itemService.getTaskContext(space, auth.actor, query.data));
+  });
 
   /** GET /api/v1/spaces/:spaceId/items：按多维条件筛选空间内任务 */
   app.get('/spaces/:spaceId/items', requireAuth, (c) => {
@@ -163,35 +176,6 @@ export function createItemRoutes(ctx: AppContext): Hono<AppEnv> {
 
     const list = ctx.itemService.listItemEvents(space.id, seq);
     return c.json({ events: list });
-  });
-
-  /** POST /api/v1/spaces/:spaceId/undo：基于 event.prev_state 完整原子撤销 */
-  app.post('/spaces/:spaceId/undo', requireAuth, async (c) => {
-    const auth = getAuth(c);
-    const { space } = resolveSpaceOrThrow(ctx.db, c.req.param('spaceId'), auth);
-
-    // 兼容空 Body（默认撤销当前空间最近一次写操作）
-    let input: { event_id?: string; target_seq?: number } = {};
-    const raw = await c.req.text();
-    if (raw.trim().length > 0) {
-      let parsedJson: unknown;
-      try {
-        parsedJson = JSON.parse(raw);
-      } catch {
-        throw Errors.validation('请求体必须为合法的 JSON');
-      }
-      const checked = UndoRequestSchema.safeParse(parsedJson);
-      if (!checked.success) {
-        throw Errors.validation(
-          checked.error.issues[0]?.message ?? '撤销参数校验失败',
-          checked.error.issues,
-        );
-      }
-      input = checked.data;
-    }
-
-    const undone = ctx.itemService.undo(space, auth.actor.id, input, 'ui');
-    return c.json(undone);
   });
 
   return app;

@@ -5,8 +5,8 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Columns3 } from 'lucide-react';
 import { PRIORITY_WEIGHT, type ItemWithRelations } from '@cuedo/shared';
 import { formatDateTime, formatRelativeTime, STATUS_GROUP_ORDER } from '@/lib/format';
 import { Button } from '../ui/button';
-import { Badge } from '../ui/badge';
-import { AssigneeQuickPicker } from '../ui/ActorBadge';
+import { TaskTag } from '../ui/badge';
+import { ActorBadge, AssigneeQuickPicker } from '../ui/ActorBadge';
 import { StatusQuickPicker } from '../ui/StatusBadge';
 import { PriorityQuickPicker } from '../ui/PriorityBadge';
 import {
@@ -23,16 +23,16 @@ import { SpaceEmptyState } from './SpaceEmptyState';
 
 const fields = {
   title: ['任务', 270],
-  seq: ['编号', 72],
-  status: ['状态', 98],
-  priority: ['优先级', 102],
-  assignee: ['负责人', 162],
-  due_at: ['截止日期', 118],
+  seq: ['编号', 0],
+  status: ['状态', 86],
+  priority: ['优先级', 92],
+  assignee: ['负责人', 152],
+  creator: ['创建人', 136],
+  due_at: ['截止日期', 108],
   tags: ['标签', 124],
-  updated_at: ['更新时间', 116],
+  updated_at: ['更新时间', 104],
   cue_to: ['Cue 接收人', 130],
   progress: ['最新进展', 230],
-  creator: ['创建人', 114],
   created_at: ['创建时间', 123],
   parent_seq: ['父任务', 86],
 } as const;
@@ -44,6 +44,7 @@ const defaults: Field[] = [
   'status',
   'priority',
   'assignee',
+  'creator',
   'due_at',
   'tags',
   'updated_at',
@@ -100,13 +101,14 @@ export function TableColumnMenu({ columns, update }: ReturnType<typeof useTableC
   );
 }
 
-function fieldValue(item: ItemWithRelations, field: Field) {
+function fieldValue(item: ItemWithRelations, field: Field, actorMap?: TableProps['actorMap']) {
   switch (field) {
     case 'status':
       return STATUS_GROUP_ORDER.indexOf(item.status);
     case 'priority':
       return PRIORITY_WEIGHT[item.priority];
     case 'creator':
+      return (item.creator ?? actorMap?.get(item.creator_id))?.name;
     case 'assignee':
     case 'cue_to':
       return item[field]?.name;
@@ -124,10 +126,15 @@ function fieldValue(item: ItemWithRelations, field: Field) {
 }
 
 const collator = new Intl.Collator('zh-CN', { numeric: true });
-export function sortRows(items: ItemWithRelations[], field: Field, ascending: boolean) {
+export function sortRows(
+  items: ItemWithRelations[],
+  field: Field,
+  ascending: boolean,
+  actorMap?: TableProps['actorMap'],
+) {
   return [...items].sort((a, b) => {
-    const x = fieldValue(a, field),
-      y = fieldValue(b, field);
+    const x = fieldValue(a, field, actorMap),
+      y = fieldValue(b, field, actorMap);
     if (x == null || x === '') return y == null || y === '' ? 0 : 1;
     if (y == null || y === '') return -1;
     const diff =
@@ -136,7 +143,7 @@ export function sortRows(items: ItemWithRelations[], field: Field, ascending: bo
   });
 }
 
-export type TableProps = Omit<TodoListViewProps, 'groupBy' | 'loading'> & {
+export type TableProps = Omit<TodoListViewProps, 'groupBy' | 'loading' | 'listSort' | 'onQuickCreateInGroup'> & {
   columns: Field[];
   includeCanceled?: boolean;
 };
@@ -161,28 +168,63 @@ export function TaskTableView({
   });
   const [visible, setVisible] = useState(100);
   const field = columns.includes(sort.field) ? sort.field : 'title';
-  const rows = useMemo(() => sortRows(items, field, sort.ascending), [items, field, sort.ascending]);
+  const rows = useMemo(
+    () => sortRows(items, field, sort.ascending, actorMap),
+    [items, field, sort.ascending, actorMap],
+  );
+  // 编号和标题共用首列，保留各自的显示偏好与排序入口。
+  const showSeq = columns.includes('seq');
+  const tableColumns = columns.filter((k) => k !== 'seq');
   if (!items.length)
     return <SpaceEmptyState {...{ isFiltered, members, onResetFilters, onCreateTask }} />;
   const show = (item: ItemWithRelations) => onSelectItem(item, rows);
+  function sortButton(k: Field) {
+    const active = field === k;
+    const Arrow = active ? (sort.ascending ? ArrowUp : ArrowDown) : ArrowUpDown;
+    return (
+      <button
+        type="button"
+        aria-label={'按' + fields[k][0] + '排序'}
+        aria-pressed={active}
+        onClick={() =>
+          setSort({
+            field: k,
+            ascending: active ? !sort.ascending : !['seq', 'updated_at', 'created_at'].includes(k),
+          })
+        }
+      >
+        {fields[k][0]}
+        <Arrow size={12} />
+      </button>
+    );
+  }
   function cell(item: ItemWithRelations, k: Field) {
     switch (k) {
       case 'title':
         return (
-          <button
-            type="button"
-            className="grid-title"
-            data-seq={item.seq}
-            title={item.title}
-            onClick={() => show(item)}
-          >
-            <MarkdownInline content={item.title} />
-          </button>
+          <div className="flex items-center">
+            {showSeq && (
+              <span
+                className="grid-seq font-seq truncate text-xs text-[var(--text-muted)]"
+                title={String(item.seq)}
+              >
+                {item.seq}
+              </span>
+            )}
+            <button
+              type="button"
+              className="grid-title"
+              title={item.title}
+              onClick={() => show(item)}
+            >
+              <MarkdownInline content={item.title} />
+            </button>
+          </div>
         );
       case 'status':
         return (
           <StatusQuickPicker
-            variant="pill"
+            variant="inline"
             includeCanceled={includeCanceled}
             status={item.status}
             onSelect={(s) => void onChangeStatus(item, s)}
@@ -204,6 +246,18 @@ export function TaskTableView({
             onSelect={(id) => void onChangeAssignee(item, id)}
           />
         );
+      case 'creator':
+        return (
+          <div className="flex items-center">
+            <ActorBadge
+              actor={item.creator ?? actorMap.get(item.creator_id)}
+              actorMap={actorMap}
+              size="xs"
+              inline
+              placeholder="—"
+            />
+          </div>
+        );
       case 'updated_at':
         return (
           <time title={formatDateTime(item.updated_at)}>{formatRelativeTime(item.updated_at)}</time>
@@ -215,10 +269,8 @@ export function TaskTableView({
         return item[k] ? <time title={formatDateTime(item[k])}>{localDay(item[k])}</time> : '—';
       case 'tags':
         return item.tags.length ? (
-          <span className="flex gap-1" title={item.tags.join('、')}>
-            <Badge className="max-w-[78%]">
-              <span className="truncate">{item.tags[0]}</span>
-            </Badge>
+          <span className="flex items-center gap-1 text-xs text-[var(--text-muted)]" title={item.tags.join('、')}>
+            <TaskTag name={item.tags[0]!} className="max-w-[78%]" />
             {item.tags.length > 1 && <span>+{item.tags.length - 1}</span>}
           </span>
         ) : (
@@ -235,40 +287,33 @@ export function TaskTableView({
       <table
         aria-label="空间任务表格"
         style={{
-          minWidth: `var(--grid-min, calc(${columns.reduce((sum, k) => (k === 'title' ? sum : sum + fields[k][1]), 0)}px + var(--grid-title-width)))`,
+          minWidth: `var(--grid-min, calc(${tableColumns.reduce((sum, k) => (k === 'title' ? sum : sum + fields[k][1]), 0)}px + var(--grid-title-width)))`,
         }}
       >
         <colgroup>
-          {columns.map((k) => (
+          {tableColumns.map((k) => (
             <col key={k} style={{ width: k === 'title' ? undefined : fields[k][1] }} />
           ))}
         </colgroup>
         <thead>
           <tr>
-            {columns.map((k) => {
-              const active = field === k;
-              const Arrow = active ? (sort.ascending ? ArrowUp : ArrowDown) : ArrowUpDown;
+            {tableColumns.map((k) => {
+              const withSeq = k === 'title' && showSeq;
+              const active = field === k || (withSeq && field === 'seq');
               return (
                 <th
                   scope="col"
                   key={k}
                   aria-sort={active ? (sort.ascending ? 'ascending' : 'descending') : 'none'}
                 >
-                  <button
-                    type="button"
-                    aria-label={'按' + fields[k][0] + '排序'}
-                    onClick={() =>
-                      setSort({
-                        field: k,
-                        ascending: active
-                          ? !sort.ascending
-                          : !['seq', 'updated_at', 'created_at'].includes(k),
-                      })
-                    }
-                  >
-                    {fields[k][0]}
-                    <Arrow size={12} />
-                  </button>
+                  {withSeq ? (
+                    <div className="flex h-full">
+                      <div className="grid-seq">{sortButton('seq')}</div>
+                      {sortButton(k)}
+                    </div>
+                  ) : (
+                    sortButton(k)
+                  )}
                 </th>
               );
             })}
@@ -289,7 +334,7 @@ export function TaskTableView({
                   show(item);
               }}
             >
-              {columns.map((k) => (
+              {tableColumns.map((k) => (
                 <td key={k}>{cell(item, k)}</td>
               ))}
             </tr>

@@ -146,11 +146,7 @@ interface PriorityQuickPickerProps {
   className?: string;
 }
 
-/**
- * 表格行内 1 秒直改问题分级快选器（shadcn DropdownMenu + Tooltip）
- * - 触发态呈现精致紧凑的 `[方向图标] P0/P1/P2/P3`（等宽 tabular-nums），Hover 展示完整释义
- * - 展开后逐项清晰呈现 `[图标] P0 紧急` + 极简一行中文释义，非研发同学也能 0 学习成本上手
- */
+/** 行内优先级快选，菜单展开时收起提示。 */
 export function PriorityQuickPicker({
   priority,
   onSelect,
@@ -170,21 +166,12 @@ export function PriorityQuickPicker({
               type="button"
               aria-label={`修改优先级，当前：${meta.shortLabel}`}
               onClick={(e) => e.stopPropagation()}
-              className={cn(
-                'inline-flex items-center gap-1 h-6 px-1.5 border border-[var(--border-default)] rounded-md select-none cursor-pointer transition-colors',
-                priority === 'urgent'
-                  ? 'bg-[var(--priority-urgent-bg)] hover:brightness-95'
-                  : 'hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]',
-                'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]',
-                'disabled:opacity-50 disabled:cursor-not-allowed',
-                className,
-              )}
+              aria-expanded={menuOpen}
+              className={cn('task-picker', className)}
               style={{ color: meta.color }}
             >
-              <PriorityIcon priority={priority} size={13.5} />
-              <span className="font-seq text-[12px] font-medium tracking-[-0.01em] leading-none">
-                {meta.shortLabel}
-              </span>
+              <PriorityIcon priority={priority} />
+              <span className="font-seq">{meta.shortLabel}</span>
             </button>
           </TooltipTrigger>
         </DropdownMenuTrigger>

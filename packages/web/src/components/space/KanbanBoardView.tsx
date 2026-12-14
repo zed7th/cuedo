@@ -3,11 +3,9 @@ import { useMemo, useState } from 'react';
 import {
   BOARD_COLUMNS,
   PRIORITY_WEIGHT,
-  type ActorSummary,
   type BoardColumn,
   type ItemStatus,
   type ItemWithRelations,
-  type SpaceMember,
 } from '@cuedo/shared';
 import {
   closestCorners,
@@ -32,19 +30,23 @@ import { Check, ExternalLink } from 'lucide-react';
 import { AddIcon, AttachmentIcon, DateIcon } from '@/components/ui/WorkspaceIcons';
 import { formatDueDate, STATUS_META } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
-import { ActorBadge } from '../ui/ActorBadge.tsx';
-import { Badge } from '../ui/badge.tsx';
+import { AssigneeQuickPicker } from '../ui/ActorBadge.tsx';
+import { Badge, TaskTag } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
-import { PriorityBadge } from '../ui/PriorityBadge.tsx';
+import { PriorityQuickPicker } from '../ui/PriorityBadge.tsx';
 import { StatusIcon } from '../ui/StatusBadge.tsx';
 import { SpaceEmptyState } from './SpaceEmptyState.tsx';
+import type { TodoListViewProps } from './TodoListView';
 
-interface KanbanBoardViewProps {
+type CardEditing = Pick<
+  TodoListViewProps,
+  'members' | 'actorMap' | 'onChangePriority' | 'onChangeAssignee'
+>;
+
+interface KanbanBoardViewProps extends CardEditing {
   items: ItemWithRelations[];
   isFiltered: boolean;
-  members: SpaceMember[];
   selectedSeq: number | null;
-  actorMap: Map<string, ActorSummary>;
   onSelectItem: (item: ItemWithRelations, order: ItemWithRelations[]) => void;
   onMoveStatus: (item: ItemWithRelations, status: ItemStatus) => Promise<void>;
   onResetFilters: () => void;
@@ -57,27 +59,25 @@ const COLUMN_PREFIX = 'col:';
 interface CardProps {
   item: ItemWithRelations;
   selected: boolean;
-  actorMap: Map<string, ActorSummary>;
+  editing: CardEditing;
   isCueColumn: boolean;
   isDraggingOverlay?: boolean;
   onClick?: () => void;
   onQuickDone?: () => void;
 }
 
-/**
- * 看板卡片使用白色表面与浅色边框
- * - Cue 卡片以左侧 2px 暖琥珀引导线 + #FFFBF2 柔底进展区 + 常驻柔和通过微按钮点题
- */
+/** 看板卡片在标题下显示进展，底部保留优先级和负责人快选。 */
 function KanbanCardSurface({
   item,
   selected,
-  actorMap,
+  editing,
   isCueColumn,
   isDraggingOverlay = false,
   onClick,
   onQuickDone,
 }: CardProps) {
-  const due = formatDueDate(item.due_at);
+  const { actorMap, members, onChangePriority, onChangeAssignee } = editing;
+  const due = item.status === 'done' ? null : formatDueDate(item.due_at);
   const attCount = item.attachments?.length ?? item.snapshot.attachment_ids.length;
   const linkCount = item.snapshot.links.length;
   const cueTarget =
@@ -89,7 +89,7 @@ function KanbanCardSurface({
     <div
       onClick={onClick}
       className={cn(
-        'group relative rounded-lg p-3 transition-all duration-150 select-none overflow-hidden bg-[var(--surface-card)]',
+        'board-card group relative rounded-lg px-2.5 pt-2 pb-1.5 transition-all duration-150 select-none overflow-hidden bg-[var(--surface-card)]',
         isDraggingOverlay
           ? 'shadow-[var(--shadow-md)] ring-1 ring-[var(--border-strong)]'
           : selected
@@ -102,11 +102,12 @@ function KanbanCardSurface({
         <span className="absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full bg-[var(--cue-dot)]" />
       )}
 
-      {/* 标题行（Cue 卡片右上角 常驻柔和通过微按钮） */}
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start gap-2">
+        <span className="font-seq text-xs leading-5 text-[var(--text-muted)]">{item.seq}</span>
         <div
+          title={item.title}
           className={cn(
-            'text-sm font-medium leading-[1.45] tracking-[-0.01em] line-clamp-2 break-words min-w-0 flex-1 text-[var(--text-primary)]',
+            'text-[13px] font-medium leading-5 tracking-[-0.01em] line-clamp-2 [overflow-wrap:anywhere] min-w-0 flex-1 text-[var(--text-primary)]',
             item.status === 'done' && 'line-through opacity-50 font-normal',
           )}
         >
@@ -122,7 +123,7 @@ function KanbanCardSurface({
               e.stopPropagation();
               onQuickDone();
             }}
-            className="h-5 px-1.5 text-[11px] shrink-0"
+            className="px-1.5 text-[11px] shrink-0"
           >
             <Check size={10} strokeWidth={2.75} />
             <span>通过</span>
@@ -130,9 +131,9 @@ function KanbanCardSurface({
         )}
       </div>
 
-      {/* Cue 卡片内嵌温润 1~2 行进展提示 */}
+      {/* Cue 卡片保留接收人和最多两行进展。 */}
       {isCueColumn && (cueTarget || item.snapshot.progress) && (
-        <div className="mt-2 rounded-md px-2 py-1.5 text-xs leading-[1.45] bg-[var(--cue-bg)] border border-[var(--cue-border)] text-[var(--text-secondary)]">
+        <div className="board-cue mt-1 rounded-sm px-1.5 py-1 text-xs leading-4 bg-[var(--cue-bg)] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
           {cueTarget && (
             <span className="font-seq text-[11px] mr-1.5 text-[var(--cue-color)]">
               待 @{cueTarget.handle} 确认
@@ -148,39 +149,22 @@ function KanbanCardSurface({
 
       {/* 非 Cue 卡片若有最新进展，轻度展示一行 */}
       {!isCueColumn && item.snapshot.progress && (
-        <p className="mt-1.5 text-xs line-clamp-1 leading-snug m-0 text-[var(--text-muted)]">
+        <p className="mt-1 text-xs line-clamp-1 leading-snug text-[var(--text-muted)]">
           <MarkdownInline content={item.snapshot.progress} />
         </p>
       )}
 
-      {/* 独立轻量标签行（保证每个标签完整可读） */}
-      {item.tags.length > 0 && (
-        <div className="flex items-center flex-wrap gap-1.5 mt-2.5">
+      {/* 标签、链接和日期共用一行，空间不足时换行。 */}
+      {(item.tags.length > 0 || linkCount > 0 || attCount > 0 || due) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {item.tags.slice(0, 3).map((tag) => (
-            <Badge key={tag} variant="subtle" className="text-[11px]">
-              {tag}
-            </Badge>
+            <TaskTag key={tag} name={tag} className="max-w-full" />
           ))}
           {item.tags.length > 3 && (
-            <Badge
-              variant="subtle"
-              title={item.tags.slice(3).join(' ')}
-              className="font-seq text-[10px]"
-            >
+            <Badge variant="tag" title={item.tags.slice(3).join(' ')} className="font-seq">
               +{item.tags.length - 3}
             </Badge>
           )}
-        </div>
-      )}
-
-      {/* 底部极简一行元数据：左 #seq + 四级分级，右 链接/附件 + 截止日期 + 负责人徽章 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="font-seq text-[11px] select-none text-[var(--text-muted)]">{item.seq}</span>
-          <PriorityBadge priority={item.priority} variant="code" compact />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
           {linkCount > 0 && (
             <span
               title={`${linkCount} 个产出链接`}
@@ -199,7 +183,7 @@ function KanbanCardSurface({
               {attCount}
             </span>
           )}
-          {due && item.status !== 'done' && (
+          {due && (
             <span
               className="inline-flex items-center gap-0.5 text-[11px] shrink-0"
               style={{
@@ -214,8 +198,21 @@ function KanbanCardSurface({
               {due.text}
             </span>
           )}
-          <ActorBadge actor={item.assignee} actorMap={actorMap} size="xs" />
         </div>
+      )}
+
+      <div className="board-footer mt-1 flex items-center justify-between gap-2">
+        <PriorityQuickPicker
+          priority={item.priority}
+          onSelect={(priority) => void onChangePriority(item, priority)}
+        />
+        <AssigneeQuickPicker
+          className="w-auto -mr-1.5 ml-0"
+          assignee={item.assignee}
+          members={members}
+          actorMap={actorMap}
+          onSelect={(id) => void onChangeAssignee(item, id)}
+        />
       </div>
     </div>
   );
@@ -225,14 +222,14 @@ function KanbanCardSurface({
 function SortableKanbanCard({
   item,
   selected,
-  actorMap,
+  editing,
   isCueColumn,
   onSelect,
   onQuickDone,
 }: {
   item: ItemWithRelations;
   selected: boolean;
-  actorMap: Map<string, ActorSummary>;
+  editing: CardEditing;
   isCueColumn: boolean;
   onSelect: () => void;
   onQuickDone: () => void;
@@ -250,11 +247,23 @@ function SortableKanbanCard({
   };
 
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      onPointerDown={(event) => {
+        // 快捷操作和菜单不触发拖拽，卡片其余区域仍可拖动。
+        if (event.target instanceof Element && event.target.closest('button, [role="menu"]')) return;
+        listeners?.onPointerDown?.(event);
+      }}
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget) listeners?.onKeyDown?.(event);
+      }}
+    >
       <KanbanCardSurface
         item={item}
         selected={selected}
-        actorMap={actorMap}
+        editing={editing}
         isCueColumn={isCueColumn}
         onClick={onSelect}
         onQuickDone={isCueColumn ? onQuickDone : undefined}
@@ -268,7 +277,7 @@ function KanbanColumn({
   column,
   items,
   selectedSeq,
-  actorMap,
+  editing,
   onSelectItem,
   onQuickDone,
   onQuickCreate,
@@ -276,7 +285,7 @@ function KanbanColumn({
   column: BoardColumn;
   items: ItemWithRelations[];
   selectedSeq: number | null;
-  actorMap: Map<string, ActorSummary>;
+  editing: CardEditing;
   onSelectItem: (item: ItemWithRelations) => void;
   onQuickDone: (item: ItemWithRelations) => void;
   onQuickCreate: () => void;
@@ -290,22 +299,20 @@ function KanbanColumn({
   const meta = STATUS_META[column];
 
   return (
-    <div className="group/col flex flex-col min-w-0 h-full rounded-lg bg-[var(--surface-shell)] p-2">
+    <div className="board-column group/col flex flex-col min-w-0 h-full rounded-lg bg-[var(--surface-shell)] p-2">
       {/* 极轻列头：精致状态图标 + 名称 + 极淡数字 + 常驻 + 快捷新建按钮 */}
-      <div className="flex items-center justify-between px-1.5 pb-1.5 shrink-0">
+      <div className="board-heading flex items-center justify-between px-1.5 pb-1.5 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <StatusIcon status={column} size={13} />
+          <StatusIcon status={column} />
           <span
             title={meta.groupLabel}
-            className={cn(
-              'text-sm font-medium tracking-[-0.01em]',
-              isCue ? 'text-[var(--cue-color)]' : 'text-[var(--text-primary)]',
-            )}
+            style={{ color: column === 'todo' ? 'var(--text-secondary)' : meta.color }}
+            className="text-[13px] font-medium"
           >
             {meta.cnLabel}
           </span>
           <span className="font-seq text-xs select-none text-[var(--text-muted)]">
-            {items.length} 项
+            {items.length}<span className="sr-only"> 项</span>
           </span>
         </div>
 
@@ -315,10 +322,9 @@ function KanbanColumn({
           onClick={onQuickCreate}
           title={`在 ${meta.groupLabel} 中快速新建`}
           aria-label={`在 ${meta.groupLabel} 中快速新建`}
-          className="px-1.5 text-xs h-7"
+          className="px-1.5 text-xs h-7 text-[var(--text-muted)]"
         >
-          <AddIcon size={13.5} />
-          新建
+          <AddIcon size={15} />
         </Button>
       </div>
 
@@ -327,7 +333,7 @@ function KanbanColumn({
         <div
           ref={setNodeRef}
           className={cn(
-            'flex-1 rounded-xl p-1.5 -mx-1.5 space-y-3 transition-all duration-150 min-h-[92px] lg:min-h-[180px] border',
+            'flex-1 rounded-lg px-1.5 pb-1 -mx-1.5 space-y-2 transition-all duration-150 min-h-[92px] lg:min-h-[180px] border',
             isOver
               ? isCue
                 ? 'bg-[var(--cue-bg)] border-dashed border-[var(--cue-border)]'
@@ -345,7 +351,7 @@ function KanbanColumn({
               key={item.id}
               item={item}
               selected={selectedSeq === item.seq}
-              actorMap={actorMap}
+              editing={editing}
               isCueColumn={isCue}
               onSelect={() => onSelectItem(item)}
               onQuickDone={() => onQuickDone(item)}
@@ -361,14 +367,13 @@ function KanbanColumn({
 export function KanbanBoardView({
   items,
   isFiltered,
-  members,
   selectedSeq,
-  actorMap,
   onSelectItem,
   onMoveStatus,
   onResetFilters,
   onCreateTask,
   onQuickCreateInColumn,
+  ...editing
 }: KanbanBoardViewProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -421,7 +426,7 @@ export function KanbanBoardView({
     return (
       <SpaceEmptyState
         isFiltered={isFiltered}
-        members={members}
+        members={editing.members}
         onResetFilters={onResetFilters}
         onCreateTask={onCreateTask}
       />
@@ -456,8 +461,8 @@ export function KanbanBoardView({
   };
 
   return (
-    <div className="board-wrap flex flex-col pt-3 pb-6">
-      <p className="mb-2 text-xs text-[var(--text-muted)]">
+    <div className="board-wrap flex flex-col pt-2 pb-6">
+      <p className="sr-only">
         拖动卡片可更改状态，点击标题查看任务详情。
       </p>
       <DndContext
@@ -466,14 +471,14 @@ export function KanbanBoardView({
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex-1 board-grid grid gap-3 items-stretch">
+        <div className="flex-1 board-grid grid gap-2 items-stretch">
           {BOARD_COLUMNS.map((col) => (
             <KanbanColumn
               key={col}
               column={col}
               items={grouped[col]}
               selectedSeq={selectedSeq}
-              actorMap={actorMap}
+              editing={editing}
               onSelectItem={openCard}
               onQuickDone={(item) => {
                 void onMoveStatus(item, 'done');
@@ -489,7 +494,7 @@ export function KanbanBoardView({
               <KanbanCardSurface
                 item={activeItem}
                 selected={false}
-                actorMap={actorMap}
+                editing={editing}
                 isCueColumn={activeItem.status === 'cue'}
                 isDraggingOverlay
               />

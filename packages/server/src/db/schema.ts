@@ -1,4 +1,4 @@
-import type { InstanceRole } from '@cuedo/shared';
+import { EVENT_SOURCES, EVENT_TYPES, type InstanceRole } from '@cuedo/shared';
 import {
   index,
   integer,
@@ -142,7 +142,7 @@ export const items = sqliteTable(
   ],
 );
 
-/** 2.7 events：只追加审计流水与一键 Undo 底座 */
+/** 2.7 events：只追加审计流水 */
 export const events = sqliteTable(
   'events',
   {
@@ -158,23 +158,10 @@ export const events = sqliteTable(
     actorId: text('actor_id')
       .notNull()
       .references(() => actors.id),
-    source: text('source', {
-      enum: ['web_chat', 'ui', 'mcp', 'cli', 'git_sync', 'api'],
-    }).notNull(),
-    type: text('type', {
-      enum: [
-        'item.created',
-        'item.updated',
-        'item.status_changed',
-        'item.cued',
-        'item.assigned',
-        'item.reverted',
-        'external.synced',
-      ],
-    }).notNull(),
+    source: text('source', { enum: EVENT_SOURCES }).notNull(),
+    type: text('type', { enum: EVENT_TYPES }).notNull(),
     rawInput: text('raw_input'),
     diff: text('diff').notNull(),
-    prevState: text('prev_state'),
     createdAt: text('created_at').notNull(),
   },
   (table) => [

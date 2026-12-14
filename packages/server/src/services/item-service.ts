@@ -10,6 +10,10 @@ import {
   normalizeHandle,
   normalizeTag,
   normalizeTags,
+  summarizeTask,
+  type ActorSummary,
+  type TaskContextQuery,
+  type TaskContextResponse,
   type Attachment,
   type CueItemRequest,
   type CueSummary,
@@ -19,16 +23,15 @@ import {
   type EventType,
   type ExternalLink,
   type GlobalCueResponse,
+  type Item,
   type ItemEvent,
   type ItemIndexEntry,
   type ItemLink,
   type ItemPriority,
   type ItemSnapshot,
   type ItemStatus,
-  type ItemUndoState,
   type ItemWithRelations,
   type ListItemsQuery,
-  type UndoResponse,
   type UpdateItemRequest,
   type VersionConflictDetails,
 } from '@cuedo/shared';
@@ -57,7 +60,6 @@ export interface ItemMutationPayload {
   diff: EventDiff;
   fromStatus?: ItemStatus;
   toStatus?: ItemStatus;
-  revertedEventId?: string;
 }
 
 export type MutationListener = (payload: ItemMutationPayload) => void;
@@ -136,18 +138,14 @@ function parseEventDiff(raw: string): EventDiff {
   return {};
 }
 
-/** 安全解析 prev_state JSON */
-function parsePrevState(raw: string | null): ItemUndoState | null {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as ItemUndoState;
-  } catch {
-    return null;
-  }
-}
+type ItemFields = Pick<
+  Item,
+  'title' | 'status' | 'priority' | 'tags' | 'assignee_id' | 'cue_to_id' |
+  'parent_seq' | 'snapshot' | 'due_at' | 'completed_at'
+>;
 
-/** 从数据库行提取完整的 Undo 状态切片 */
-function extractUndoState(row: typeof items.$inferSelect): ItemUndoState {
+/** 读取可变字段，供更新和差异计算使用。 */
+function readItemFields(row: typeof items.$inferSelect): ItemFields {
   return {
     title: row.title,
     status: row.status,
@@ -167,8 +165,8 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** 计算两个 ItemUndoState 之间的字段级 Diff */
-function computeStateDiff(prev: ItemUndoState, next: ItemUndoState): EventDiff {
+/** 只记录实际变化的任务字段 */
+function computeStateDiff(prev: ItemFields, next: ItemFields): EventDiff {
   const diff: EventDiff = {};
   const scalarFields = [
     'title',
@@ -630,6 +628,79 @@ export class ItemService {
     }));
   }
 
+  /** 先按身份划分队列，再批量加载本页任务和成员，不查询附件与外部链接。 */
+  getTaskContext(
+    space: typeof spaces.$inferSelect,
+    actor: ActorSummary,
+    { limit, offset }: TaskContextQuery,
+  ): TaskContextResponse {
+    const rows = this.db
+      .select({
+        id: items.id,
+        seq: items.seq,
+        priority: items.priority,
+        updatedAt: items.updatedAt,
+        status: items.status,
+        cueToId: items.cueToId,
+        creatorId: items.creatorId,
+      })
+      .from(items)
+      .where(
+        and(
+          eq(items.spaceId, space.id),
+          inArray(items.status, [...ACTIVE_ITEM_STATUSES]),
+          or(
+            eq(items.assigneeId, actor.id),
+            and(
+              eq(items.status, 'cue'),
+              sql`coalesce(${items.cueToId}, ${items.creatorId}) = ${actor.id}`,
+            ),
+          ),
+        ),
+      )
+      .all();
+    rows.sort(
+      (a, b) =>
+        PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority] ||
+        b.updatedAt.localeCompare(a.updatedAt) ||
+        b.seq - a.seq,
+    );
+    const groups: Record<'doing' | 'todo' | 'cue' | 'waiting', string[]> = {
+      doing: [], todo: [], cue: [], waiting: [],
+    };
+    for (const row of rows) {
+      if (row.status === 'cue') {
+        const target = row.cueToId ?? row.creatorId;
+        groups[target === actor.id ? 'cue' : 'waiting'].push(row.id);
+      } else if (row.status === 'doing' || row.status === 'todo') {
+        groups[row.status].push(row.id);
+      }
+    }
+
+    // 只加载当页任务的快照，避免长文档的读取成本随待办总数增长。
+    const ids = Object.values(groups).flatMap((group) => group.slice(offset, offset + limit));
+    const selected = ids.length
+      ? this.db
+          .select()
+          .from(items)
+          .where(and(eq(items.spaceId, space.id), inArray(items.id, ids)))
+          .all()
+      : [];
+    const summary = new Map(this.hydrateItems(selected).map((item) => [item.id, summarizeTask(item)]));
+    const page = (group: string[]) => ({
+      total: group.length,
+      items: group.slice(offset, offset + limit).flatMap((id) => summary.get(id) ?? []),
+    });
+    return {
+      space_slug: space.slug,
+      actor: { handle: actor.handle, kind: actor.kind },
+      doing: page(groups.doing),
+      todo: page(groups.todo),
+      cue: page(groups.cue),
+      waiting: page(groups.waiting),
+    };
+  }
+
   /** 顶部全局收口：跨有权空间聚合待我验收的任务、我负责的进行中和待办任务 */
   getGlobalCue(
     actorId: string,
@@ -745,7 +816,7 @@ export class ItemService {
     return row;
   }
 
-  /** 在写入事务中沿父链检查，避免创建悬空关系或通过历史恢复产生循环。 */
+  /** 在写入事务中沿父链检查，避免悬空关系或循环引用。 */
   private validateParent(tx: Pick<AppDb, 'select'>,spaceId:string, parent:number|null|undefined, child?:number){
     const seen=new Set<number>();
     if(child!==undefined)seen.add(child);
@@ -902,7 +973,6 @@ export class ItemService {
           type: 'item.created',
           rawInput: input.raw_input ?? null,
           diff: JSON.stringify(diff),
-          prevState: null,
           createdAt: now,
         })
         .run();
@@ -987,7 +1057,7 @@ export class ItemService {
       throw Errors.versionConflict(details);
     }
 
-    const prevState = extractUndoState(existing);
+    const prevState = readItemFields(existing);
     const nextSnapshot: ItemSnapshot = {
       body: input.body !== undefined ? input.body : prevState.snapshot.body,
       notes:
@@ -1051,10 +1121,19 @@ export class ItemService {
     let nextStatus: ItemStatus = input.status ?? prevState.status;
 
     if (input.claim) {
-      nextAssigneeId = actorId;
-      if (input.status === undefined && prevState.status === 'todo') {
-        nextStatus = 'doing';
+      if (input.expected_version === undefined) {
+        throw Errors.validation('认领任务需要提供 expected_version');
       }
+      if (input.assignee_id !== undefined || input.assignee_handle !== undefined ||
+          (input.status !== undefined && input.status !== 'doing')) {
+        throw Errors.validation('认领时不能同时指定负责人或切换到其他状态');
+      }
+      if (prevState.status !== 'todo' ||
+          (prevState.assignee_id !== null && prevState.assignee_id !== actorId)) {
+        throw Errors.conflict('只能认领未指派或自己名下的待办，请重新查看任务状态和负责人');
+      }
+      nextAssigneeId = actorId;
+      nextStatus = 'doing';
     }
 
     const resolvedAssignee = this.resolveMemberActorId(
@@ -1095,7 +1174,7 @@ export class ItemService {
       nextCompletedAt = null;
     }
 
-    const nextState: ItemUndoState = {
+    const nextState: ItemFields = {
       title: input.title ?? prevState.title,
       status: nextStatus,
       priority: input.priority ?? prevState.priority,
@@ -1172,6 +1251,17 @@ export class ItemService {
         );
       }
 
+      // 解除引用时同步清理反向关联，保留文件供其他引用使用。
+      const removed = prevState.snapshot.attachment_ids.filter(
+        (id) => !nextState.snapshot.attachment_ids.includes(id),
+      );
+      if (removed.length) {
+        tx.update(attachments)
+          .set({ itemId: null })
+          .where(and(eq(attachments.itemId, existing.id), inArray(attachments.id, removed)))
+          .run();
+      }
+
       // 将新增附件绑定到当前任务
       const newlyAddedAttIds = nextState.snapshot.attachment_ids.filter(
         (id) => !prevState.snapshot.attachment_ids.includes(id),
@@ -1200,7 +1290,6 @@ export class ItemService {
           type: eventType,
           rawInput: input.raw_input ?? null,
           diff: JSON.stringify(diff),
-          prevState: JSON.stringify(prevState),
           createdAt: now,
         })
         .run();
@@ -1286,137 +1375,8 @@ export class ItemService {
       type: ev.type,
       raw_input: ev.rawInput ?? null,
       diff: parseEventDiff(ev.diff),
-      prev_state: parsePrevState(ev.prevState),
       created_at: ev.createdAt,
     }));
-  }
-
-  /**
-   * 基于 event.prev_state 完整原子还原任务，并追加一条 item.reverted 事件
-   * - 若撤销对象为 item.created（prev_state 为 null），则自动软取消（status='canceled'）使其同样可一键撤销
-   */
-  undo(
-    space: typeof spaces.$inferSelect,
-    actorId: string,
-    params: { event_id?: string; target_seq?: number },
-    source: EventSource = 'api',
-  ): UndoResponse {
-    let targetEvent: typeof events.$inferSelect | undefined;
-
-    if (params.event_id) {
-      targetEvent = this.db
-        .select()
-        .from(events)
-        .where(
-          and(eq(events.id, params.event_id), eq(events.spaceId, space.id)),
-        )
-        .get();
-      if (!targetEvent) {
-        throw Errors.notFound('指定的撤销事件不存在');
-      }
-    } else if (params.target_seq !== undefined) {
-      const itemRow = this.getRawItemBySeq(space.id, params.target_seq);
-      targetEvent = this.db
-        .select()
-        .from(events)
-        .where(eq(events.itemId, itemRow.id))
-        .orderBy(desc(events.createdAt), desc(events.itemVersion))
-        .get();
-    } else {
-      targetEvent = this.db
-        .select()
-        .from(events)
-        .where(eq(events.spaceId, space.id))
-        .orderBy(desc(events.createdAt), desc(events.id))
-        .get();
-    }
-
-    if (!targetEvent) {
-      throw Errors.notFound('当前没有可撤销的操作记录');
-    }
-
-    const currentItem = this.db
-      .select()
-      .from(items)
-      .where(eq(items.id, targetEvent.itemId))
-      .get();
-    if (!currentItem) {
-      throw Errors.notFound('目标任务已不存在，无法撤销');
-    }
-
-    const beforeUndo = extractUndoState(currentItem);
-    const parsedPrev = parsePrevState(targetEvent.prevState);
-
-    // 若原事件是 item.created（prev_state 为 null），撤销时软取消该任务
-    const restoredState: ItemUndoState = parsedPrev ?? {
-      ...beforeUndo,
-      status: 'canceled',
-      cue_to_id: null,
-      completed_at: null,
-    };
-
-    const diff = computeStateDiff(beforeUndo, restoredState);
-    const now = new Date().toISOString();
-    const newEventId = ulid();
-    const nextVersion = currentItem.version + 1;
-
-    this.db.transaction((tx) => {
-      if(restoredState.parent_seq!==beforeUndo.parent_seq)this.validateParent(tx,space.id,restoredState.parent_seq,currentItem.seq);
-      tx.update(items)
-        .set({
-          title: restoredState.title,
-          status: restoredState.status,
-          priority: restoredState.priority,
-          tags: JSON.stringify(restoredState.tags),
-          assigneeId: restoredState.assignee_id,
-          cueToId: restoredState.cue_to_id,
-          parentSeq: restoredState.parent_seq,
-          snapshot: JSON.stringify(restoredState.snapshot),
-          version: nextVersion,
-          dueAt: restoredState.due_at,
-          updatedAt: now,
-          completedAt: restoredState.completed_at,
-        })
-        .where(eq(items.id, currentItem.id))
-        .run();
-
-      tx.insert(events)
-        .values({
-          id: newEventId,
-          spaceId: space.id,
-          itemId: currentItem.id,
-          itemSeq: currentItem.seq,
-          itemVersion: nextVersion,
-          actorId,
-          source,
-          type: 'item.reverted',
-          rawInput: `undo:${targetEvent.id}`,
-          diff: JSON.stringify(diff),
-          prevState: JSON.stringify(beforeUndo),
-          createdAt: now,
-        })
-        .run();
-    });
-
-    const hydrated = this.getItemBySeq(space.id, currentItem.seq);
-    this.emitMutation({
-      eventId: newEventId,
-      eventType: 'item.reverted',
-      source,
-      space,
-      actorId,
-      item: hydrated,
-      diff,
-      fromStatus: beforeUndo.status,
-      toStatus: restoredState.status,
-      revertedEventId: targetEvent.id,
-    });
-
-    return {
-      reverted_event_id: targetEvent.id,
-      new_event_id: newEventId,
-      item: hydrated,
-    };
   }
 
   /** 供无状态决策模型使用的活跃任务紧凑上下文读取（todo/doing/cue + 最近 10 条 done，上限 60 条） */

@@ -63,8 +63,8 @@ interface StatusQuickPickerProps {
   disabled?: boolean;
   includeCanceled?: boolean;
   size?: number;
-  /** 触发形态：icon 状态图标，pill 表格用图标与中文名称 */
-  variant?: 'icon' | 'pill';
+  /** 行内属性同时显示图标和中文名称。 */
+  variant?: 'icon' | 'inline';
 }
 
 /** 行内状态快切菜单（基于 shadcn/ui DropdownMenu + Radix Portal） */
@@ -82,44 +82,17 @@ export function StatusQuickPicker({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={disabled}>
-        {variant === 'pill' ? (
-          <button
-            type="button"
-            title={`状态：${currentMeta.groupLabel}（点击切换）`}
-            aria-label={`切换状态，当前：${currentMeta.groupLabel}`}
-            onClick={(e) => e.stopPropagation()}
-            className={cn(
-              'inline-flex items-center gap-1 h-6 px-1.5 rounded-md border border-[var(--border-default)] bg-[var(--surface-card)] text-xs font-medium leading-none select-none whitespace-nowrap transition-all cursor-pointer',
-              status === 'cue'
-                ? 'bg-[var(--cue-bg)] border-[var(--cue-border)] hover:bg-[var(--cue-bg-strong)]'
-                : 'hover:bg-[var(--bg-hover)]',
-              'data-[state=open]:ring-[2px] data-[state=open]:ring-[var(--ring-focus)]',
-              'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]',
-              'disabled:opacity-50 disabled:cursor-not-allowed',
-            )}
-            style={{
-              color: status === 'todo' ? 'var(--text-secondary)' : currentMeta.color,
-            }}
-          >
-            <StatusIcon status={status} size={14} />
-            <span>{currentMeta.cnLabel}</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            title={`状态：${currentMeta.groupLabel}（点击切换）`}
-            aria-label={`切换状态，当前：${currentMeta.groupLabel}`}
-            onClick={(e) => e.stopPropagation()}
-            className={cn(
-              'inline-flex items-center justify-center rounded-md p-1 transition-colors cursor-pointer',
-              'hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]',
-              'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]',
-              'disabled:opacity-50 disabled:cursor-not-allowed',
-            )}
-          >
-            <StatusIcon status={status} size={size} />
-          </button>
-        )}
+        <button
+          type="button"
+          title={`状态：${currentMeta.groupLabel}（点击切换）`}
+          aria-label={`切换状态，当前：${currentMeta.groupLabel}`}
+          onClick={(e) => e.stopPropagation()}
+          className="task-picker"
+          style={{ color: status === 'todo' ? 'var(--text-secondary)' : currentMeta.color }}
+        >
+          <StatusIcon status={status} size={size} />
+          {variant === 'inline' && <span>{currentMeta.cnLabel}</span>}
+        </button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="start" className="w-[206px]" onClick={(e) => e.stopPropagation()}>

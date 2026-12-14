@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Attachment } from '@cuedo/shared';
 import { ChevronLeft, ChevronRight, Download, Trash2, X } from 'lucide-react';
-import { formatBytes, isImageMime, isVideoMime } from '../../lib/format.ts';
+import { imageFile } from './bodyFiles';
+import { formatBytes, isVideoMime } from '../../lib/format.ts';
 
 interface LightboxProps {
   attachments: Attachment[];
@@ -12,6 +13,8 @@ interface LightboxProps {
 
 /** 附件全屏灯箱预览（支持图片放大、视频内置 controls 流式播放、左右切换） */
 export function Lightbox({ attachments, activeId, onSelect, onDelete }: LightboxProps) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [activeId]);
   const index = activeId ? attachments.findIndex((a) => a.id === activeId) : -1;
   const current = index >= 0 ? attachments[index] : null;
 
@@ -37,7 +40,7 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
 
   if (!current) return null;
 
-  const isImg = isImageMime(current.mime_type);
+  const isImg = imageFile(current.filename, current.mime_type);
   const isVid = isVideoMime(current.mime_type);
 
   return (
@@ -116,9 +119,21 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
           </button>
         )}
 
-        {isImg ? (
+        {failed ? (
+          <div role="alert" className="text-sm text-[var(--text-secondary)]">
+            预览加载失败，可下载原文件或
+            <button
+              type="button"
+              className="text-[var(--accent-bg)] cursor-pointer"
+              onClick={() => setFailed(false)}
+            >
+              重试
+            </button>
+          </div>
+        ) : isImg ? (
           <img
             src={current.url}
+            onError={() => setFailed(true)}
             alt={current.caption ?? current.filename}
             className="max-h-full max-w-full object-contain rounded-lg shadow-[var(--shadow-md)]"
           />
@@ -126,6 +141,7 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
           <video
             key={current.id}
             src={current.url}
+            onError={() => setFailed(true)}
             controls
             autoPlay
             className="max-h-full max-w-full rounded-lg shadow-[var(--shadow-md)] bg-[var(--bg-subtle)]"
@@ -133,7 +149,9 @@ export function Lightbox({ attachments, activeId, onSelect, onDelete }: Lightbox
         ) : (
           <div className="rounded-xl border border-[var(--border-default)] bg-[var(--surface-card)] px-8 py-10 text-center max-w-md">
             <p className="text-sm font-medium">{current.filename}</p>
-            <p className="text-xs text-[var(--text-muted)] mt-2">此文件类型暂不支持网页直接预览，可点击上方下载查看。</p>
+            <p className="text-xs text-[var(--text-muted)] mt-2">
+              此文件类型暂不支持网页直接预览，可点击上方下载查看。
+            </p>
           </div>
         )}
 

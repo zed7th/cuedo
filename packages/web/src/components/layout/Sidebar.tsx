@@ -1,8 +1,15 @@
 import type { ActorSummary, CueSummary, SpaceSummary } from '@cuedo/shared';
 import { LogOut, X } from 'lucide-react';
-import { AddIcon, MyTasksIcon, NavigationIcon, PrivateIcon, ProjectIcon, SettingsIcon } from '@/components/ui/WorkspaceIcons';
+import {
+  AddIcon,
+  MyTasksIcon,
+  NavigationIcon,
+  PrivateIcon,
+  ProjectIcon,
+  SettingsIcon,
+} from '@/components/ui/WorkspaceIcons';
 import type { SseConnectionState } from '@/lib/sse';
-import { getActorInitials } from '@/lib/format';
+import { getActorInitials, identityTone } from '@/lib/format';
 import { Brand } from '../ui/Brand';
 import { Button } from '../ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../ui/sheet';
@@ -28,12 +35,13 @@ export function NavigationButton({ onClick }: { onClick: () => void }) {
     <Button
       variant="ghost"
       size="sm"
-      className="md:hidden px-1.5 shrink-0"
-      aria-label="打开空间导航"
+      className="nav-toggle px-1.5 shrink-0"
+      aria-label="切换空间导航"
+      title="切换空间导航"
       onClick={onClick}
     >
       <NavigationIcon size={16} />
-      空间
+      <span className="md:hidden">空间</span>
     </Button>
   );
 }
@@ -85,7 +93,9 @@ export function Sidebar({
         <MyTasksIcon size={17} />
         我的任务
         {cueSummary.cue_count > 0 ? (
-          <span className="nav-cue" title="待我验收或决策">{cueSummary.cue_count} Cue</span>
+          <span className="nav-cue" title="待我验收或决策">
+            {cueSummary.cue_count} Cue
+          </span>
         ) : (
           cueSummary.doing_count > 0 && (
             <span className="nav-count">{cueSummary.doing_count} 进行中</span>
@@ -93,7 +103,19 @@ export function Sidebar({
         )}
       </button>
 
-      <h2 className="mt-5 mb-1.5 px-2.5 text-xs font-medium text-[var(--text-muted)]">项目空间</h2>
+      <div className="mt-5 mb-1 flex items-center justify-between pl-2.5 pr-1">
+        <h2 className="text-xs font-medium text-[var(--text-muted)]">项目空间</h2>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="新建空间"
+          title="新建空间"
+          className="text-[var(--text-muted)]"
+          onClick={() => navigate(onCreateSpace)}
+        >
+          <AddIcon size={15} />
+        </Button>
+      </div>
       <nav className="min-h-0 flex-1 overflow-y-auto pb-2 space-y-0.5" aria-label="项目空间">
         {spaces.map((space) => {
           const personal = space.member_count <= 1;
@@ -122,17 +144,20 @@ export function Sidebar({
               )}
               <span className="truncate">{space.name}</span>
               {space.cue_count > 0 ? (
-                <span className="nav-cue" title="待验收或决策">{space.cue_count} Cue</span>
+                <span className="nav-cue" title="待验收或决策">
+                  {space.cue_count} Cue
+                </span>
               ) : (
-                space.active_count > 0 && <span className="nav-count">{space.active_count} 未完成</span>
+                space.active_count > 0 && (
+                  <span className="nav-count" title={space.active_count + ' 项未完成'}>
+                    {space.active_count}
+                    <span className="sr-only"> 项未完成</span>
+                  </span>
+                )
               )}
             </button>
           );
         })}
-        <button type="button" className="nav-entry" onClick={() => navigate(onCreateSpace)}>
-          <AddIcon size={16} />
-          新建空间
-        </button>
       </nav>
 
       {sseState === 'reconnecting' && (
@@ -140,20 +165,27 @@ export function Sidebar({
           正在恢复实时同步…
         </p>
       )}
-      <div className="border-t border-[var(--control-border)] pt-2 shrink-0">
+      <div className="pt-2 shrink-0">
         <button className="nav-entry" type="button" onClick={() => navigate(onOpenSettings)}>
           <SettingsIcon size={16} />
           全局设置
         </button>
-        <div className="flex items-center gap-2 pl-2 py-2">
-          <span className="grid place-items-center rounded-full size-7 shrink-0 text-xs font-medium bg-[var(--surface-view-selected)]">
+        <div className="nav-account flex items-center gap-2 px-2 py-2">
+          <span
+            data-tone={identityTone(actor.handle)}
+            className="account-avatar relative grid place-items-center rounded-full size-7 shrink-0 text-xs font-medium"
+          >
             {getActorInitials(actor.name)}
+            {sseState === 'connected' && <span className="sync-dot" title="实时同步已连接" />}
           </span>
           <span
-            className="truncate text-[13px] font-medium"
+            className="min-w-0 text-[13px] font-medium"
             title={actor.name + ' (@' + actor.handle + ')'}
           >
-            {actor.name}
+            <span className="block truncate">{actor.name}</span>
+            <span className="block truncate text-[11px] font-normal text-[var(--text-muted)]">
+              @{actor.handle}
+            </span>
           </span>
           <Button
             variant="ghost"
@@ -164,7 +196,7 @@ export function Sidebar({
             onClick={() => navigate(onLogout)}
           >
             <LogOut size={14} />
-            退出
+            <span className="md:sr-only">退出</span>
           </Button>
         </div>
       </div>
@@ -173,7 +205,9 @@ export function Sidebar({
 
   return (
     <>
-      <div className="hidden md:flex shrink-0 w-[clamp(200px,17vw,238px)]">{body(false)}</div>
+      <div className="desktop-sidebar hidden md:flex shrink-0 w-[clamp(202px,16vw,236px)]">
+        {body(false)}
+      </div>
       <Sheet
         open={mobileOpen}
         onOpenChange={(open) => {

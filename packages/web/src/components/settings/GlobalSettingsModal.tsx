@@ -1,5 +1,6 @@
 import { FeishuPanel, MembersPanel, OidcStatus } from './InstancePanels';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../ui/dialog';
+import { CliSetup } from './CliSetup';
 import { ConnectionsPanel } from './ConnectionsPanel';
 import {
   useCallback,
@@ -607,7 +608,7 @@ export function GlobalSettingsModal({
         )}
         {tab === 'agents' && (
           <>
-            {/* 1. 新签发 Token 明文展示 + 三端一键接入精致代码框 */}
+            <CliSetup origin={baseOrigin} copiedKey={copiedKey} onCopy={handleCopy} />
             {issuedResult && (
               <section className="rounded-2xl p-4 space-y-3.5 animate-fade-up bg-[var(--cue-bg)] border border-[var(--cue-border)]">
                 <div className="flex items-start justify-between gap-2">

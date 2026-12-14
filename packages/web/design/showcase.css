@@ -553,12 +553,11 @@ legend {
 }
 .task-row {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) 86px 86px 132px;
+  grid-template-columns: 54px minmax(0, 1fr) 72px 76px 128px;
   align-items: center;
   gap: 8px;
   padding: 0 10px;
   min-height: var(--task-row-height);
-  border-bottom: 1px solid var(--border-subtle);
 }
 .task-row.head {
   color: var(--text-muted);
@@ -568,9 +567,6 @@ legend {
 .task-row:not(.head):hover {
   background: var(--surface-shell);
 }
-.task-row.head {
-  border-color: var(--border-default);
-}
 .task-table summary {
   display: flex;
   align-items: center;
@@ -578,7 +574,6 @@ legend {
   cursor: pointer;
   min-height: var(--task-group-height);
   background: var(--surface-shell);
-  border-bottom: 1px solid var(--border-subtle);
 }
 .task-table summary:hover {
   background: var(--surface-hover);
@@ -606,7 +601,7 @@ legend {
   line-height: 20px;
   font-weight: 500;
   overflow-wrap: anywhere;
-  padding: 8px 0;
+  padding: 4px 0;
   color: var(--text-primary);
 }
 .task-name small {
@@ -626,9 +621,6 @@ legend {
 }
 .task-name:hover {
   color: var(--ring);
-}
-.task-person button {
-  height: 32px;
 }
 .task-person button > span {
   font-size: 12px;
@@ -657,7 +649,7 @@ legend {
   gap: 12px;
 }
 .column {
-  background: var(--surface-shell);
+  background: var(--surface-section);
   padding: 8px;
   border-radius: 8px;
   min-height: 156px;
@@ -668,8 +660,8 @@ legend {
 }
 .column article {
   background: var(--surface-card);
-  border: 1px solid var(--border-default);
-  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  padding: 10px 12px 6px;
   border-radius: 8px;
   box-shadow: var(--shadow-card);
   margin-top: 4px;
@@ -679,10 +671,10 @@ legend {
   box-shadow: var(--shadow-card-hover);
 }
 .column article + article {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 .column .task-name {
-  padding: 8px 0 16px;
+  padding: 0;
 }
 .workspace-box {
   --gutter: clamp(12px, 2cqw, 24px);
@@ -825,8 +817,7 @@ legend {
   .workspace .task-status button {
     min-height: 32px;
     padding-inline: 2px;
-    border: 0;
-    background: transparent;
+    margin-left: -2px;
   }
   .workspace .task-row {
     grid-template-columns: 34px minmax(0, 1fr) 60px 56px;

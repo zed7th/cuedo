@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull, lte, or } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import {
+  DEFAULT_WEBHOOK_EVENTS,
   WEBHOOK_HEADERS,
   WEBHOOK_MAX_ATTEMPTS,
   WEBHOOK_RETRY_DELAYS_SEC,
@@ -84,14 +85,7 @@ export function toWebhookDeliveryDto(
 }
 
 /** Outgoing Webhook 支持订阅的写事件白名单 */
-const OUTGOING_WEBHOOK_EVENTS = new Set<EventType>([
-  'item.created',
-  'item.updated',
-  'item.status_changed',
-  'item.cued',
-  'item.assigned',
-  'item.reverted',
-]);
+const OUTGOING_WEBHOOK_EVENTS = new Set<EventType>(DEFAULT_WEBHOOK_EVENTS);
 
 /**
  * Outgoing Webhook 投递与后台指数退避重试服务

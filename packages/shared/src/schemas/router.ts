@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   MAX_TITLE_LENGTH,
+  ROUTER_ACTION_TYPES,
   ROUTER_CONFIDENCES,
   TEMP_REF_REGEX,
 } from '../constants.ts';
@@ -14,7 +15,7 @@ import {
   TagsArraySchema,
 } from './domain.ts';
 
-// --- 无状态决策模型 6 个正交原子动作 Schema ---
+// --- 无状态决策模型动作 Schema ---
 
 export const RouterConfidenceSchema = z.enum(ROUTER_CONFIDENCES);
 
@@ -100,13 +101,6 @@ export const QueryActionSchema = z.object({
 });
 export type QueryAction = z.infer<typeof QueryActionSchema>;
 
-/** 5. undo：基于 Event.prev_state 一键撤销最近一次写操作 */
-export const UndoActionSchema = z.object({
-  type: z.literal('undo'),
-  target_seq: z.number().int().positive().optional(),
-});
-export type UndoAction = z.infer<typeof UndoActionSchema>;
-
 /** 可由澄清候选卡片预填并直接落库的写动作 */
 export const PendingMutationActionSchema = z.discriminatedUnion('type', [
   CreateActionSchema,
@@ -127,7 +121,7 @@ export const ClarifyCandidateSchema = z.object({
 });
 export type ClarifyCandidate = z.infer<typeof ClarifyCandidateSchema>;
 
-/** 6. clarify：指代严重模糊时返回无状态候选点选卡片，零多轮上下文 */
+/** 5. clarify：指代严重模糊时返回无状态候选点选卡片，零多轮上下文 */
 export const ClarifyActionSchema = z.object({
   type: z.literal('clarify'),
   reason: z.string().min(1).max(300),
@@ -138,13 +132,12 @@ export const ClarifyActionSchema = z.object({
 });
 export type ClarifyAction = z.infer<typeof ClarifyActionSchema>;
 
-/** 6 个正交动作总联合体 */
+/** 决策动作联合类型 */
 export const RouterActionSchema = z.discriminatedUnion('type', [
   CreateActionSchema,
   UpdateActionSchema,
   SetStatusActionSchema,
   QueryActionSchema,
-  UndoActionSchema,
   ClarifyActionSchema,
 ]);
 export type RouterAction = z.infer<typeof RouterActionSchema>;
@@ -159,9 +152,15 @@ export type RouterOutput = z.infer<typeof RouterOutputSchema>;
 
 // --- POST /api/v1/spaces/:spaceId/command 请求与响应 DTO ---
 
+// 独立的历史操作指令不能落入默认建单分支，避免误建同名任务。
+export const CommandTextSchema = z.string().trim().max(4000).refine(
+  (text) => !/^(?:undo|撤销|撤回)(?:\s+#?\d+)?$/i.test(text),
+  '活动历史只支持查看，请直接修改任务。',
+);
+
 export const CommandRequestSchema = z
   .object({
-    text: z.string().trim().max(4000).optional(),
+    text: CommandTextSchema.optional(),
     attachment_ids: z.array(z.string().min(1)).max(10).optional(),
     focused_item_seq: z.number().int().positive().nullable().optional(),
     source: z.enum(['web_chat', 'cli', 'api']).optional(),
@@ -180,7 +179,7 @@ export const CommandRequestSchema = z
 export type CommandRequest = z.infer<typeof CommandRequestSchema>;
 
 export const ExecutedActionResultSchema = z.object({
-  type: z.enum(['create', 'update', 'set_status', 'query', 'undo', 'clarify']),
+  type: z.enum(ROUTER_ACTION_TYPES),
   item: ItemWithRelationsSchema.optional(),
   event_id: z.string().optional(),
   diff: EventDiffSchema.optional(),
@@ -194,6 +193,5 @@ export const CommandResponseSchema = z.object({
   executed_actions: z.array(ExecutedActionResultSchema),
   query_result: z.array(ItemWithRelationsSchema).optional(),
   clarification: ClarifyActionSchema.nullable().optional(),
-  undoable_event_ids: z.array(z.string()),
 });
 export type CommandResponse = z.infer<typeof CommandResponseSchema>;

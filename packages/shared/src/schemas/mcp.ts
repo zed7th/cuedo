@@ -42,10 +42,14 @@ export const McpListTasksInputSchema = z.object({
     .min(1)
     .optional()
     .describe('呼叫对象 handle，也支持 "me"'),
+  parent_seq: z.number().int().positive().optional().describe('筛选指定空间中该父任务的直接子任务'),
   tag: z.string().trim().min(1).optional(),
   priority: ItemPrioritySchema.optional(),
   keyword: z.string().trim().min(1).optional(),
   limit: z.number().int().min(1).max(100).optional().default(30),
+}).refine((query) => query.parent_seq === undefined || !!query.space, {
+  message: '按父任务筛选时请指定空间，避免跨空间短号混淆',
+  path: ['space'],
 });
 export type McpListTasksInput = z.infer<typeof McpListTasksInputSchema>;
 
@@ -109,7 +113,7 @@ export const McpUpdateTaskInputSchema = z.object({
   claim: z
     .boolean()
     .optional()
-    .describe('为 true 时自动认领给当前调用者，并将 todo 状态切为 doing'),
+    .describe('认领未指派或自己名下的 todo 并转为 doing，不可与指派或其他状态变更混用'),
   cue_to: z.string().trim().min(1).nullable().optional(),
   priority: ItemPrioritySchema.optional(),
   body: z.string().optional(),

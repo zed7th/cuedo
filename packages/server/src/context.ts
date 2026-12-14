@@ -1,3 +1,4 @@
+import { CUEDO_VERSION } from '@cuedo/shared';
 import type { Database } from 'bun:sqlite';
 import { resolve } from 'node:path';
 import { createDatabase, type AppDb } from './db/index.ts';
@@ -12,7 +13,7 @@ import { SettingsService } from './services/settings.ts';
 import { WebhookService } from './services/webhook-service.ts';
 
 /** CueDo Server 版本号 */
-export const SERVER_VERSION = '0.1.0';
+export const SERVER_VERSION = CUEDO_VERSION;
 
 /** 创建应用上下文的可选参数（便于生产配置与测试注入） */
 export interface CreateAppContextOptions {
@@ -96,17 +97,6 @@ function wireMutationSideEffects(
           event_id: mutation.eventId,
           from_status: mutation.fromStatus ?? mutation.item.status,
           to_status: mutation.toStatus ?? mutation.item.status,
-        },
-      });
-    } else if (mutation.eventType === 'item.reverted') {
-      eventBus.publish(spaceId, {
-        event: 'item.reverted',
-        data: {
-          space_id: spaceId,
-          space_slug: spaceSlug,
-          item: mutation.item,
-          event_id: mutation.eventId,
-          reverted_event_id: mutation.revertedEventId ?? '',
         },
       });
     } else {

@@ -2,9 +2,10 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { Command } from 'commander';
+import { Command, CommanderError } from 'commander';
 import {
   ACTIVE_ITEM_STATUSES,
+  CommandTextSchema,
   CreateItemRequestSchema,
   CueItemRequestSchema,
   ITEM_PRIORITIES,
@@ -15,27 +16,22 @@ import {
   formatSeq,
   normalizeHandle,
   normalizeTags,
-  parseLinkSpec,
-  parseSeq,
   type ClarifyAction,
   type CommandRequest,
   type CreateItemRequest,
   type CueItemRequest,
-  type ItemLink,
   type ItemPriority,
   type ItemStatus,
   type RouterAction,
   type UpdateItemRequest,
 } from '@cuedo/shared';
-import { CLI_VERSION, CueDoApiError, CueDoClient } from './client.ts';
+import { CLI_VERSION, CueDoApiError } from './client.ts';
 import {
   CliConfigError,
   getConfigPath,
   maskToken,
-  requireConnectionConfig,
   resolveConfig,
   updateStoredConfig,
-  type CliConfigOverrides,
 } from './config.ts';
 import {
   formatAttachmentUploaded,
@@ -43,7 +39,6 @@ import {
   formatCommandResponse,
   formatConfigShow,
   formatDiff,
-  formatGlobalCue,
   formatItemDetail,
   formatItemsList,
   formatSpaces,
@@ -52,79 +47,21 @@ import {
 } from './format.ts';
 import { startMcpStdioServer } from './mcp.ts';
 
-/** CLI 可注入 IO 通道（便于单元测试捕获输出而不污染全局流） */
-export interface CliIo {
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-  env?: NodeJS.ProcessEnv;
-  fetchImpl?: typeof fetch;
-  /** 交互式澄清选择提示（测试可覆写，默认非 TTY 返回 null） */
-  promptLine?: (question: string) => Promise<string | null>;
-}
-
-/** 命令行校验失败异常 */
-export class CliUsageError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'CliUsageError';
-  }
-}
-
-/** 多值重复参数收集器（支持 --note a --note b） */
-function collectString(value: string, previous: string[]): string[] {
-  return [...previous, value];
-}
-
-/** 多值且支持逗号拆分的收集器（如 --status todo,doing --status cue） */
-function collectCommaSeparated(value: string, previous: string[]): string[] {
-  const parts = value
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return [...previous, ...parts];
-}
-
-/** 为子命令挂载公共连接与输出选项 */
-function withCommonOptions(cmd: Command): Command {
-  return cmd
-    .option('--url <url>', '覆盖 CueDo 服务端地址（优先级高于环境变量与配置文件）')
-    .option('--token <token>', '覆盖 API Token（优先级高于环境变量与配置文件）')
-    .option('-s, --space <slug>', '目标空间 slug 或 ID')
-    .option('--json', '以机器友好 JSON 格式输出结果');
-}
-
-/** 从当前命令与根命令合并公共配置覆盖项 */
-function extractCommonOpts(cmd: Command): CliConfigOverrides & { json: boolean } {
-  const merged = cmd.optsWithGlobals<Record<string, unknown>>();
-  return {
-    url: typeof merged.url === 'string' ? merged.url : undefined,
-    token: typeof merged.token === 'string' ? merged.token : undefined,
-    space: typeof merged.space === 'string' ? merged.space : undefined,
-    json: Boolean(merged.json),
-  };
-}
-
-/** 解析并校验必需的正整数任务短号（支持 42 或 #42） */
-function requireSeq(raw: string, label = '任务短号'): number {
-  const seq = parseSeq(raw);
-  if (!seq) {
-    throw new CliUsageError(`无效的${label}: "${raw}"（应为正整数，如 42 或 #42）`);
-  }
-  return seq;
-}
-
-/** 解析并校验正整数版本号 */
-function requireVersion(raw: string): number {
-  const trimmed = raw.trim().replace(/^v/i, '');
-  if (!/^\d+$/.test(trimmed)) {
-    throw new CliUsageError(`无效的版本号 --version "${raw}"（应为正整数，如 2）`);
-  }
-  const num = Number.parseInt(trimmed, 10);
-  if (!Number.isSafeInteger(num) || num <= 0) {
-    throw new CliUsageError(`版本号必须为正整数，收到: "${raw}"`);
-  }
-  return num;
-}
+import {
+  CliUsageError,
+  clientContext,
+  collectString,
+  collectCommaSeparated,
+  extractCommonOpts,
+  parseLinksOpt,
+  requireSeq,
+  withCommonOptions,
+  type CliIo,
+} from './options.ts';
+import { registerUpgrade } from './upgrade.ts';
+import { registerLogin } from './login.ts';
+import { registerWorkflow, resolveTask, taskRef, compactTask } from './workflow.ts';
+export { CliUsageError, type CliIo } from './options.ts';
 
 /** 解析优先级枚举 */
 function parsePriorityOpt(raw: string): ItemPriority {
@@ -162,21 +99,6 @@ function parseDueOpt(raw: string): string | null {
     );
   }
   return date.toISOString();
-}
-
-/** 解析多个链接参数（kind:uri 或 URL/路径） */
-function parseLinksOpt(specs: string[]): ItemLink[] {
-  const links: ItemLink[] = [];
-  for (const spec of specs) {
-    const parsed = parseLinkSpec(spec);
-    if (!parsed) {
-      throw new CliUsageError(
-        `无效的链接参数 "${spec}"（格式示例：pr:https://github.com/... 或 commit:abc1234）`,
-      );
-    }
-    links.push(parsed);
-  }
-  return links;
 }
 
 /** 解析可清空的 handle 参数（传入 "" / "none" / "null" 表示清空） */
@@ -266,33 +188,26 @@ function buildResolvedActionFromClarification(
 }
 
 /** 构造完整 CueDo CLI Commander 程序实例 */
-export function createProgram(io: CliIo): Command {
+export function createProgram(io: CliIo, jsonMode = false): Command {
   const env = io.env ?? process.env;
   const promptLine = io.promptLine ?? defaultPromptLine;
 
-  /** 根据当前命令的公共参数构造已鉴权客户端与默认空间 */
-  const createClientContext = (cmd: Command) => {
-    const common = extractCommonOpts(cmd);
-    const resolved = resolveConfig(common, env);
-    const conn = requireConnectionConfig(resolved);
-    const client = new CueDoClient({
-      baseUrl: conn.url,
-      token: conn.token,
-      fetchImpl: io.fetchImpl,
-    });
-    return { client, common, resolved, defaultSpace: conn.space };
-  };
+  const createClientContext = (cmd: Command) => clientContext(cmd, io);
 
   /** 输出 JSON 结果的快捷方法 */
   const printJson = (data: unknown) => {
     io.stdout(`${JSON.stringify(data, null, 2)}\n`);
   };
 
-  const program = new Command();
+  // 子命令在注册时继承退出与输出设置，确保参数错误也能被 runCli 捕获。
+  const program = new Command().exitOverride().configureOutput({
+    writeOut: io.stdout,
+    writeErr: jsonMode ? () => {} : io.stderr,
+  });
 
   program
     .name('cuedo')
-    .description('CueDo CLI — 对话式 Todo、Nano 看板原语与 AI-Native MCP stdio 代理')
+    .description('CueDo CLI — 查看个人队列、认领任务、同步进展与请求验收')
     // 使用 -V / --cli-version 避免占用子命令 update/cue-task/done 的 --version <n> 乐观锁参数
     .version(CLI_VERSION, '-V, --cli-version', '显示 CLI 版本号')
     .argument('[text...]', '自然语言快捷指令（直连无状态决策模型）')
@@ -304,7 +219,9 @@ export function createProgram(io: CliIo): Command {
     .option('--json', '以机器友好 JSON 格式输出结果')
     .action(async (textParts: string[], opts: Record<string, unknown>, cmd: Command) => {
       const files = (opts.file as string[]) ?? [];
-      const text = textParts.join(' ').trim();
+      const parsed = CommandTextSchema.safeParse(textParts.join(' '));
+      if (!parsed.success) throw new CliUsageError(parsed.error.issues[0]?.message ?? '指令无效');
+      const text = parsed.data;
 
       // 无自然语言文本且无附件时输出帮助信息
       if (!text && files.length === 0) {
@@ -340,7 +257,7 @@ export function createProgram(io: CliIo): Command {
         return;
       }
 
-      io.stdout(`${formatCommandResponse(res, space)}\n`);
+      io.stdout(`${formatCommandResponse(res)}\n`);
 
       // 若命中指代模糊澄清卡片：交互式 TTY 支持直接敲序号发送 resolved_action 落库
       if (res.clarification) {
@@ -376,7 +293,7 @@ export function createProgram(io: CliIo): Command {
           resolved_action: resolvedAction,
           source: 'cli',
         });
-        io.stdout(`${formatCommandResponse(confirmed, space)}\n`);
+        io.stdout(`${formatCommandResponse(confirmed)}\n`);
       }
     });
 
@@ -463,20 +380,11 @@ export function createProgram(io: CliIo): Command {
   );
 
   // =========================================================================
-  // 3. cuedo cue（全局 ⚡ Cue 我的 聚合）
+  // 3. 会话接续、认领、进展和验收
   // =========================================================================
-  withCommonOptions(
-    program.command('cue').description('查看全局 ⚡ Cue 我的（跨所有可见空间汇总 cue 与 doing 任务）'),
-  ).action(async (_opts: Record<string, unknown>, cmd: Command) => {
-    const { client, common } = createClientContext(cmd);
-    const res = await client.getGlobalCue();
-
-    if (common.json) {
-      printJson(res);
-      return;
-    }
-    io.stdout(`${formatGlobalCue(res)}\n`);
-  });
+  registerLogin(program, io, promptLine);
+  registerUpgrade(program, io);
+  registerWorkflow(program, io);
 
   // =========================================================================
   // 4. cuedo ls
@@ -484,6 +392,8 @@ export function createProgram(io: CliIo): Command {
   withCommonOptions(
     program
       .command('ls')
+      .option('--compact', '仅显示任务摘要和可复制的版本引用')
+      .option('--offset <n>', '跳过前 n 条任务')
       .description('列出空间内的任务（默认显示 todo/doing/cue 活跃任务）')
       .option(
         '--status <statuses>',
@@ -531,14 +441,19 @@ export function createProgram(io: CliIo): Command {
 
     let limit: number | undefined;
     if (typeof opts.limit === 'string') {
-      const parsedLimit = Number.parseInt(opts.limit, 10);
+      const parsedLimit = Number(opts.limit);
       if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 200) {
         throw new CliUsageError('--limit 必须为 1 到 200 之间的整数');
       }
       limit = parsedLimit;
     }
 
+    const offset = opts.offset === undefined ? undefined : Number(opts.offset);
+    if (offset !== undefined && (!Number.isSafeInteger(offset) || offset < 0)) {
+      throw new CliUsageError('--offset 必须为非负整数');
+    }
     const res = await client.listItems(space, {
+      offset,
       statuses,
       assignee,
       cue_to: cueTo,
@@ -550,6 +465,12 @@ export function createProgram(io: CliIo): Command {
       limit,
     });
 
+    if (opts.compact) {
+      const items = res.items.map((item) => compactTask(item, space));
+      if (common.json) printJson({ space, items, total: res.total });
+      else io.stdout(items.map((item) => `${item.ref}  ${item.status}  ${item.title}\n`).join(''));
+      return;
+    }
     if (common.json) {
       printJson({ space, items: res.items, total: res.total });
       return;
@@ -563,13 +484,12 @@ export function createProgram(io: CliIo): Command {
   // =========================================================================
   withCommonOptions(
     program
-      .command('show <seq>')
+      .command('show <ref>')
       .description('展示任务纯净活快照 Markdown（可选附带默认折叠的审计流水）')
       .option('--events', '同时拉取并展示审计事件流水'),
   ).action(async (seqArg: string, opts: Record<string, unknown>, cmd: Command) => {
     const { client, common, defaultSpace } = createClientContext(cmd);
-    const space = await client.resolveSpace(defaultSpace);
-    const seq = requireSeq(seqArg);
+    const { space, seq } = await resolveTask(seqArg, { client, common, defaultSpace });
     const includeEvents = Boolean(opts.events);
 
     const [item, events] = await Promise.all([
@@ -580,6 +500,7 @@ export function createProgram(io: CliIo): Command {
     if (common.json) {
       printJson({
         space_slug: item.space_slug ?? space,
+        ref: taskRef(item.space_slug ?? space, item),
         item,
         ...(events !== undefined ? { events } : {}),
       });
@@ -593,16 +514,16 @@ export function createProgram(io: CliIo): Command {
   // 6. cuedo get <seq>（确定性原语，与 MCP get_task 对等）
   // =========================================================================
   withCommonOptions(
-    program.command('get <seq>').description('确定性读取单条任务完整数据（与 MCP get_task 1:1 对等）'),
+    program.command('get <ref>').description('读取最新任务快照与可复制的版本引用'),
   ).action(async (seqArg: string, _opts: Record<string, unknown>, cmd: Command) => {
     const { client, common, defaultSpace } = createClientContext(cmd);
-    const space = await client.resolveSpace(defaultSpace);
-    const seq = requireSeq(seqArg);
+    const { space, seq } = await resolveTask(seqArg, { client, common, defaultSpace });
     const item = await client.getItem(space, seq);
 
     if (common.json) {
       printJson({
         space_slug: item.space_slug ?? space,
+        ref: taskRef(item.space_slug ?? space, item),
         item,
         attachments: item.attachments ?? [],
         external_links: item.external_links ?? [],
@@ -610,7 +531,7 @@ export function createProgram(io: CliIo): Command {
       return;
     }
 
-    io.stdout(`${formatItemDetail(item)}\n`);
+    io.stdout(`${taskRef(item.space_slug ?? space, item)}\n${formatItemDetail(item)}\n`);
   });
 
   // =========================================================================
@@ -619,6 +540,7 @@ export function createProgram(io: CliIo): Command {
   withCommonOptions(
     program
       .command('create <title>')
+      .alias('add')
       .description('确定性创建新任务')
       .option('--body <text>', '任务背景与目标正文')
       .option('--note <text>', '约束或验收要点（可重复指定）', collectString, [])
@@ -674,6 +596,7 @@ export function createProgram(io: CliIo): Command {
     if (common.json) {
       printJson({
         space_slug: res.item.space_slug ?? space,
+        ref: taskRef(res.item.space_slug ?? space, res.item),
         item: res.item,
         event_id: res.event_id,
       });
@@ -681,7 +604,7 @@ export function createProgram(io: CliIo): Command {
     }
 
     io.stdout(
-      `已创建任务 ${formatSeq(res.item.seq)} (v${res.item.version}): ${res.item.title}\n`,
+      `已创建任务 ${taskRef(res.item.space_slug ?? space, res.item)}: ${res.item.title}\n`,
     );
   });
 
@@ -690,12 +613,12 @@ export function createProgram(io: CliIo): Command {
   // =========================================================================
   withCommonOptions(
     program
-      .command('update <seq>')
-      .description('确定性增量更新任务（强制 --version 乐观锁校验）')
-      .requiredOption('--version <n>', '期望乐观锁版本号（必须与最新读取的 item.version 一致）')
+      .command('update <ref>')
+      .description('确定性增量更新任务（使用空间:编号@版本或 --version）')
+      .option('--version <n>', '期望乐观锁版本号（必须与最新读取的 item.version 一致）')
       .option('--title <title>', '更新标题')
       .option('--status <status>', '变更状态 (todo|doing|cue|done|canceled)')
-      .option('--claim', '认领给自己并将 todo 自动切为 doing')
+      .option('--claim', '仅认领未指派或自己名下的待办，自动转为 doing')
       .option('--assignee <handle>', '指派负责人 handle（传 none 清空）')
       .option('--cue-to <handle>', '设置 Cue 呼叫对象 handle（传 none 清空）')
       .option('--priority <priority>', '变更优先级 (urgent|high|normal|low)')
@@ -710,9 +633,9 @@ export function createProgram(io: CliIo): Command {
       .option('--due <datetime>', '设置截止时间（YYYY-MM-DD / ISO 8601，传 none 清空）'),
   ).action(async (seqArg: string, opts: Record<string, unknown>, cmd: Command) => {
     const { client, common, defaultSpace } = createClientContext(cmd);
-    const space = await client.resolveSpace(defaultSpace);
-    const seq = requireSeq(seqArg);
-    const expectedVersion = requireVersion(String(opts.version));
+    const { space, seq, version: expectedVersion } = await resolveTask(
+      seqArg, { client, common, defaultSpace }, { version: opts.version },
+    );
 
     const addNotes = ((opts.addNote as string[]) ?? []).map((s) => s.trim()).filter(Boolean);
     const removeNotes = ((opts.removeNote as string[]) ?? []).map((s) => s.trim()).filter(Boolean);
@@ -780,6 +703,7 @@ export function createProgram(io: CliIo): Command {
     if (common.json) {
       printJson({
         space_slug: res.item.space_slug ?? space,
+        ref: taskRef(res.item.space_slug ?? space, res.item),
         item: res.item,
         event_id: res.event_id,
         diff: res.diff,
@@ -798,18 +722,18 @@ export function createProgram(io: CliIo): Command {
   // =========================================================================
   withCommonOptions(
     program
-      .command('cue-task <seq>')
-      .description('将任务推入 cue 状态并呼叫人类验收或拍板（外部 Agent 干完/遇阻首选）')
-      .requiredOption('--version <n>', '期望乐观锁版本号')
+      .command('cue-task <ref>')
+      .description('发起 Cue，可同时追加链接和要点')
+      .option('--version <n>', '期望乐观锁版本号')
       .requiredOption('--progress <text>', '呼叫原因、验收要点、产出摘要或阻塞问题')
       .option('--cue-to <handle>', '呼叫对象 handle（省略默认呼叫任务 creator）')
       .option('--add-link <kind:uri>', '附带产出链接（如 pr:https://...，可重复）', collectString, [])
       .option('--add-note <text>', '追加补充说明/约束（可重复）', collectString, []),
   ).action(async (seqArg: string, opts: Record<string, unknown>, cmd: Command) => {
     const { client, common, defaultSpace } = createClientContext(cmd);
-    const space = await client.resolveSpace(defaultSpace);
-    const seq = requireSeq(seqArg);
-    const expectedVersion = requireVersion(String(opts.version));
+    const { space, seq, version: expectedVersion } = await resolveTask(
+      seqArg, { client, common, defaultSpace }, { version: opts.version },
+    );
     const progress = String(opts.progress ?? '').trim();
     if (!progress) {
       throw new CliUsageError('--progress 不能为空，请写清验收要点或待拍板问题');
@@ -839,6 +763,7 @@ export function createProgram(io: CliIo): Command {
     if (common.json) {
       printJson({
         space_slug: res.item.space_slug ?? space,
+        ref: taskRef(res.item.space_slug ?? space, res.item),
         item: res.item,
         event_id: res.event_id,
         cue_to_handle: res.item.cue_to?.handle ?? null,
@@ -857,16 +782,16 @@ export function createProgram(io: CliIo): Command {
   // =========================================================================
   withCommonOptions(
     program
-      .command('done <seq>')
-      .description('将任务标记为已完成 done（强制 --version 乐观锁校验）')
-      .requiredOption('--version <n>', '期望乐观锁版本号')
+      .command('done <ref>')
+      .description('将任务标记为已完成 done（使用空间:编号@版本或 --version）')
+      .option('--version <n>', '期望乐观锁版本号')
       .option('--progress <text>', '可选完成摘要')
       .option('--add-link <kind:uri>', '可选附带最终产出链接（可重复）', collectString, []),
   ).action(async (seqArg: string, opts: Record<string, unknown>, cmd: Command) => {
     const { client, common, defaultSpace } = createClientContext(cmd);
-    const space = await client.resolveSpace(defaultSpace);
-    const seq = requireSeq(seqArg);
-    const expectedVersion = requireVersion(String(opts.version));
+    const { space, seq, version: expectedVersion } = await resolveTask(
+      seqArg, { client, common, defaultSpace }, { version: opts.version },
+    );
     const addLinksRaw = (opts.addLink as string[]) ?? [];
 
     const payload: UpdateItemRequest = {
@@ -884,6 +809,7 @@ export function createProgram(io: CliIo): Command {
     if (common.json) {
       printJson({
         space_slug: res.item.space_slug ?? space,
+        ref: taskRef(res.item.space_slug ?? space, res.item),
         item: res.item,
         event_id: res.event_id,
         diff: res.diff,
@@ -895,37 +821,7 @@ export function createProgram(io: CliIo): Command {
   });
 
   // =========================================================================
-  // 11. cuedo undo [seq] [--event-id <id>]
-  // =========================================================================
-  withCommonOptions(
-    program
-      .command('undo [seq]')
-      .description('一键撤销空间或指定任务的最近一次可回滚变更')
-      .option('--event-id <id>', '精确指定要撤销的审计事件 ID'),
-  ).action(async (seqArg: string | undefined, opts: Record<string, unknown>, cmd: Command) => {
-    const { client, common, defaultSpace } = createClientContext(cmd);
-    const space = await client.resolveSpace(defaultSpace);
-
-    const targetSeq = seqArg ? requireSeq(seqArg) : undefined;
-    const eventId = typeof opts.eventId === 'string' ? opts.eventId.trim() : undefined;
-
-    const res = await client.undo(space, {
-      ...(targetSeq !== undefined ? { target_seq: targetSeq } : {}),
-      ...(eventId ? { event_id: eventId } : {}),
-    });
-
-    if (common.json) {
-      printJson(res);
-      return;
-    }
-
-    io.stdout(
-      `已撤销事件 ${res.reverted_event_id}，任务 ${formatSeq(res.item.seq)} 已恢复至 v${res.item.version} [${res.item.status}]。\n`,
-    );
-  });
-
-  // =========================================================================
-  // 12. cuedo upload <filepath> [--item <seq>] [--caption "..."]
+  // 11. cuedo upload <filepath> [--item <seq>] [--caption "..."]
   // =========================================================================
   withCommonOptions(
     program
@@ -954,7 +850,7 @@ export function createProgram(io: CliIo): Command {
   });
 
   // =========================================================================
-  // 13. cuedo download <attachmentId> [-o <filepath>]
+  // 12. cuedo download <attachmentId> [-o <filepath>]
   // =========================================================================
   withCommonOptions(
     program
@@ -1001,7 +897,7 @@ export function createProgram(io: CliIo): Command {
   });
 
   // =========================================================================
-  // 14. cuedo mcp serve（基于 StdioServerTransport 的本地 MCP 代理）
+  // 13. cuedo mcp serve（基于 StdioServerTransport 的本地 MCP 代理）
   // =========================================================================
   const mcpCmd = program.command('mcp').description('AI-Native MCP 协议代理服务');
 
@@ -1014,6 +910,14 @@ export function createProgram(io: CliIo): Command {
     await startMcpStdioServer(client, defaultSpace);
   });
 
+  program.addHelpText('after', `
+Agent 常用流程（示例版本请替换为上一步返回的 ref）：
+  cuedo context -s inbox --json
+  cuedo get inbox:42 --json
+  cuedo start inbox:42@3
+  cuedo progress inbox:42@4 "测试已通过"
+  cuedo cue inbox:42@5 "请验收" --to zed
+`);
   return program;
 }
 
@@ -1035,30 +939,17 @@ export async function runCli(
   }
 
   const jsonMode = argv.includes('--json');
-  const program = createProgram(io);
-  program.exitOverride();
-  program.configureOutput({
-    writeOut: (str) => io.stdout(str),
-    writeErr: (str) => io.stderr(str),
-  });
+  const program = createProgram(io, jsonMode);
 
   setFormatEnv(io.env);
   try {
     await program.parseAsync(argv);
     return 0;
   } catch (err) {
-    // Commander 正常的 --help / -V 退出码为 0
-    if (
-      err &&
-      typeof err === 'object' &&
-      'exitCode' in err &&
-      typeof (err as { exitCode: unknown }).exitCode === 'number'
-    ) {
-      const code = (err as { exitCode: number }).exitCode;
-      if (code === 0) return 0;
-      return code;
+    if (err instanceof CommanderError) {
+      if (err.exitCode !== 0 && jsonMode) renderCliError(new CliUsageError(err.message), true, io);
+      return err.exitCode;
     }
-
     renderCliError(err, jsonMode, io);
     return 1;
   } finally {

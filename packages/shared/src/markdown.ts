@@ -74,3 +74,41 @@ export function remarkMentions() {
     visit(root);
   };
 }
+
+/** 只识别正文里的附件图片与链接，代码示例和纯文本中的路径保持原样。 */
+export function bodyAttachments(body: string) {
+  const refs: { id: string; from: number; to: number }[] = [];
+  if (!body.includes('/api/v1/attachments/')) return refs;
+  function visit(node: MarkdownNode) {
+    if (node.type === 'image' || node.type === 'link') {
+      const id = /^\/api\/v1\/attachments\/([\w-]+)$/.exec(node.url)?.[1];
+      const from = node.position?.start.offset;
+      const to = node.position?.end.offset;
+      if (id && from !== undefined && to !== undefined) {
+        refs.push({ id, from, to });
+        return;
+      }
+    }
+    if ('children' in node) for (const child of node.children) visit(child);
+  }
+  visit(parser.parse(body));
+  return refs;
+}
+
+export function removeBodyAttachment(body: string, id: string) {
+  for (const ref of bodyAttachments(body).reverse()) {
+    if (ref.id === id) {
+      // 独占一段时只移除这个段落的间距，行内引用不合并前后段落。
+      const before = body.slice(0, ref.from);
+      const after = body.slice(ref.to);
+      if ((!before || before.endsWith('\n\n')) && after.startsWith('\n\n')) {
+        body = before + after.slice(2);
+      } else if (before.endsWith('\n\n') && !after) {
+        body = before.slice(0, -2);
+      } else {
+        body = before + after;
+      }
+    }
+  }
+  return body;
+}

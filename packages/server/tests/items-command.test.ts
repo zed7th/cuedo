@@ -19,8 +19,8 @@ afterEach(() => {
   handle = null;
 });
 
-describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', () => {
-  test('Item 乐观锁 CAS 409 Diff、Cue 状态机、全局 Cue 聚合与完整一键 Undo', async () => {
+describe('任务 CRUD、CAS 409、Cue 聚合与无状态决策路由', () => {
+  test('Item 乐观锁 CAS 409 Diff、Cue 状态机、全局 Cue 聚合与只读活动历史', async () => {
     handle = createTestServer();
     const { app } = handle;
     const { cookie, actor: zed, space } = await setupAdmin(app);
@@ -160,30 +160,13 @@ describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', (
       to: 'cue',
     });
 
-    // 5. 一键撤销最近一次 cue 变更（从 v3 还原回 v2 的 doing 状态并追加 item.reverted）
-    const undoRes = await reqJson(app, `/api/v1/spaces/${space.slug}/undo`, {
+    // 旧写入口已移除，历史仍按版本倒序返回字段差异。
+    const removed = await reqJson(app, `/api/v1/spaces/${space.slug}/undo`, {
       method: 'POST',
       cookie,
       body: { event_id: v3.event_id },
     });
-    expect(undoRes.status).toBe(200);
-    const undone = (await undoRes.json()) as {
-      reverted_event_id: string;
-      new_event_id: string;
-      item: {
-        version: number;
-        status: string;
-        cue_to_id: string | null;
-        snapshot: { progress: string };
-      };
-    };
-    expect(undone.reverted_event_id).toBe(v3.event_id);
-    expect(undone.item.version).toBe(4);
-    expect(undone.item.status).toBe('doing');
-    expect(undone.item.cue_to_id).toBeNull();
-    expect(undone.item.snapshot.progress).toBe('定位到 cookie 解析问题');
-
-    // 审计事件流水按版本倒序包含 item.reverted
+    expect(removed.status).toBe(404);
     const evRes = await reqJson(
       app,
       `/api/v1/spaces/${space.slug}/items/1/events`,
@@ -192,11 +175,15 @@ describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', (
     const { events } = (await evRes.json()) as {
       events: Array<{ type: string; item_version: number }>;
     };
-    expect(events[0]?.type).toBe('item.reverted');
-    expect(events[0]?.item_version).toBe(4);
+    expect(events.map((event) => event.item_version)).toEqual([3, 2, 1]);
+    expect(events[0]).toMatchObject({
+      type: 'item.cued',
+      diff: { status: { from: 'doing', to: 'cue' } },
+    });
+    for (const event of events) expect(event).not.toHaveProperty('prev_state');
   });
 
-  test('无 LLM API Key 时的确定性降级 Fallback（建单、中文改状态、查询、撤销）', async () => {
+  test('无 LLM API Key 时的确定性降级 Fallback（建单、中文改状态、查询）', async () => {
     handle = createTestServer();
     const { app } = handle;
     const { cookie, space } = await setupAdmin(app);
@@ -260,16 +247,15 @@ describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', (
     expect(queryResp.query_result).toHaveLength(1);
     expect(queryResp.query_result[0]?.seq).toBe(1);
 
-    // 4. 撤销：还原回 todo
-    const cmdUndo = await reqJson(app, `/api/v1/spaces/${space.slug}/command`, {
-      method: 'POST',
-      cookie,
-      body: { text: '撤销' },
-    });
-    const undoResp = (await cmdUndo.json()) as {
-      executed_actions: Array<{ item?: { status: string } }>;
-    };
-    expect(undoResp.executed_actions[0]?.item?.status).toBe('todo');
+    expect(doneResp).not.toHaveProperty('undoable_event_ids');
+    for (const body of [{ text: '撤销' }, { resolved_action: { type: 'undo' } }]) {
+      const res = await reqJson(app, `/api/v1/spaces/${space.slug}/command`, {
+        method: 'POST',
+        cookie,
+        body,
+      });
+      expect(res.status).toBe(400);
+    }
   });
 
   test('Mock OpenAI LLM：复合 $new_1 动作、多模态图片回填 caption、body_mode merge 与 Clarify 零二次调用', async () => {
@@ -545,10 +531,8 @@ describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', (
     expect((await reparent(1,99)).status).toBe(400);
     const moved=await reparent(2,null);
     expect(moved.status).toBe(200);
-    const {event_id}=await moved.json() as {event_id:string};
     expect((await reparent(1,3)).status).toBe(200);
-    const restore=await reqJson(app,'/api/v1/spaces/'+space.slug+'/undo',{method:'POST',cookie,body:{event_id}});
-    expect(restore.status).toBe(400);
+    expect((await reparent(2, 1)).status).toBe(400);
   });
 
   test('四级优先级创建、列表/Cue/上下文排序（urgent -> high -> normal -> low）与 ?priority=high 筛选', async () => {
@@ -765,7 +749,7 @@ describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', (
     expect(llmData.query_result?.[0]?.priority).toBe('high');
   });
 
-  test('历史 3 档 SQLite 数据库启动时零破坏自动平滑迁移至 4 级优先级约束', () => {
+  test('旧库升级优先级和只读活动历史，保留任务、附件与投递关联', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cuedo-priority-migration-'));
     const dbPath = join(dir, 'legacy.db');
     try {
@@ -819,6 +803,14 @@ describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', (
           prev_state TEXT,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE webhooks (
+          id TEXT PRIMARY KEY, space_id TEXT REFERENCES spaces(id), events TEXT, enabled INTEGER
+        );
+        CREATE TABLE webhook_deliveries (
+          id TEXT PRIMARY KEY, webhook_id TEXT REFERENCES webhooks(id),
+          event_id TEXT REFERENCES events(id) ON DELETE CASCADE,
+          status TEXT, next_retry_at TEXT, created_at TEXT, error_message TEXT
+        );
         CREATE TABLE attachments (
           id TEXT PRIMARY KEY,
           space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
@@ -852,6 +844,16 @@ describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', (
           ('itm_3', 'spc_1', 3, '历史低优任务', 'done', 'low', 'act_1', '${emptySnap}', '${now}', '${now}');
         INSERT INTO events (id, space_id, item_id, item_seq, item_version, actor_id, source, type, diff, created_at)
         VALUES ('ev_1', 'spc_1', 'itm_1', 1, 1, 'act_1', 'api', 'item.created', '{}', '${now}');
+        UPDATE items SET version = 2 WHERE id = 'itm_1';
+        INSERT INTO events (id, space_id, item_id, item_seq, item_version, actor_id, source, type, diff, prev_state, created_at)
+        VALUES ('ev_2', 'spc_1', 'itm_1', 1, 2, 'act_1', 'ui', 'item.reverted',
+                '{"status":{"from":"doing","to":"todo"}}', '{"status":"doing"}', '${now}');
+        INSERT INTO webhooks VALUES
+          ('h1', 'spc_1', '["item.created","item.reverted"]', 1),
+          ('h2', 'spc_1', '["item.reverted"]', 1);
+        INSERT INTO webhook_deliveries VALUES
+          ('d1', 'h1', 'ev_1', 'pending', '${now}', '${now}', NULL),
+          ('d2', 'h1', 'ev_2', 'pending', '${now}', '${now}', NULL);
         INSERT INTO attachments (id, space_id, item_id, uploader_id, filename, mime_type, size_bytes, storage_driver, storage_key, created_at)
         VALUES ('att_1', 'spc_1', 'itm_1', 'act_1', 'shot.png', 'image/png', 128, 'local', 'k1', '${now}');
       `);
@@ -877,10 +879,21 @@ describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', (
           { id: 'itm_3', priority: 'low' },
         ]);
 
-        // 外键关联的 events 与 attachments 必须 100% 保留且外键检查零异常
-        expect(
-          (migrated.sqlite.prepare('SELECT COUNT(*) AS c FROM events').all() as Array<{ c: number }>)[0]?.c,
-        ).toBe(1);
+        const { sqlite } = migrated;
+        expect(sqlite.prepare("SELECT 1 FROM pragma_table_info('events') WHERE name='prev_state'").all()).toEqual([]);
+        expect(sqlite.prepare('SELECT id, type, diff FROM events ORDER BY item_version').all()).toEqual([
+          { id: 'ev_1', type: 'item.created', diff: '{}' },
+          { id: 'ev_2', type: 'item.updated', diff: '{"status":{"from":"doing","to":"todo"}}' },
+        ]);
+        expect(sqlite.prepare('SELECT events, enabled FROM webhooks ORDER BY id').all()).toEqual([
+          { events: '["item.created"]', enabled: 1 },
+          { events: '["item.updated"]', enabled: 0 },
+        ]);
+        expect(sqlite.prepare('SELECT event_id, status FROM webhook_deliveries ORDER BY id').all()).toEqual([
+          { event_id: 'ev_1', status: 'pending' },
+          { event_id: 'ev_2', status: 'failed' },
+        ]);
+        expect(sqlite.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
         expect(
           (migrated.sqlite.prepare('SELECT item_id FROM attachments WHERE id = ?').all('att_1') as Array<{ item_id: string }>)[0]?.item_id,
         ).toBe('itm_1');
@@ -909,6 +922,8 @@ describe('任务 CRUD、CAS 409、Cue 聚合、Undo 与无状态决策路由', (
           }>
         )[0]?.c;
         expect(count).toBe(4);
+        expect(reopened.sqlite.prepare("SELECT version FROM items WHERE id='itm_1'").get()).toEqual({ version: 2 });
+        expect(reopened.sqlite.prepare("SELECT count(*) AS n FROM events").get()).toEqual({ n: 2 });
       } finally {
         reopened.sqlite.close();
       }

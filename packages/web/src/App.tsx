@@ -13,6 +13,7 @@ import {
   type UpdateItemRequest,
 } from '@cuedo/shared';
 import { Loader2, RefreshCw } from 'lucide-react';
+import { CliAuthorizePage } from './components/auth/CliAuthorizePage';
 import { InvitePage } from './components/auth/InvitePage.tsx';
 import { LoginPage } from './components/auth/LoginPage.tsx';
 import { SetupPage } from './components/auth/SetupPage.tsx';
@@ -32,7 +33,7 @@ import {
   type SpaceViewMode,
 } from './components/space/SpaceHeader.tsx';
 import { TaskTableView, TableColumnMenu, useTableColumns } from './components/space/TaskTableView';
-import { TodoListView } from './components/space/TodoListView.tsx';
+import { TodoListView, ListSortMenu, useListSort } from './components/space/TodoListView.tsx';
 import { Button } from './components/ui/button.tsx';
 import { ToastStack, type ToastMessage } from './components/ui/Toast.tsx';
 import { TooltipProvider } from './components/ui/tooltip.tsx';
@@ -93,6 +94,7 @@ export function App() {
   const [filters, setFilters] = useState<SpaceFilters>(EMPTY_FILTERS);
   const [viewMode, setViewMode] = useState<SpaceViewMode>(getInitialViewMode);
   const table = useTableColumns();
+  const listSort = useListSort();
   const tableMode = viewMode === 'table';
   const spaceRequest = useRef(0);
   const [listGroupBy, setListGroupBy] = useState<ListGroupBy>(getInitialListGroupBy);
@@ -109,6 +111,25 @@ export function App() {
 
   // 弹窗与移动端侧栏状态
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('cuedo.sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  function toggleNavigation() {
+    if (!window.matchMedia('(min-width: 768px)').matches) {
+      setMobileSidebarOpen(true);
+      return;
+    }
+    setSidebarCollapsed(!sidebarCollapsed);
+    try {
+      localStorage.setItem('cuedo.sidebar_collapsed', String(!sidebarCollapsed));
+    } catch {
+      // 存储不可用时仅在当前会话生效。
+    }
+  }
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const [spaceSettingsOpen, setSpaceSettingsOpen] = useState(false);
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
@@ -590,7 +611,7 @@ export function App() {
     else setCreateSpaceOpen(true);
   };
   useEffect(() => {
-    if (bootState !== 'ready' || drawerTarget || newTask || routePage === 'invite') return;
+    if (bootState !== 'ready' || drawerTarget || newTask || routePage === 'invite' || routePage === 'cli') return;
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.key !== 'c')
         return;
@@ -680,7 +701,7 @@ export function App() {
               await refreshMe();
               void refreshActors();
               setBootState('ready');
-              navigate(`/spaces/${encodeURIComponent(initialSpaceSlug)}`, { replace: true });
+              if (route.page !== 'cli') navigate(`/spaces/${encodeURIComponent(initialSpaceSlug)}`, { replace: true });
               notify('success', 'CueDo 实例初始化完成！');
             }}
           />
@@ -694,6 +715,7 @@ export function App() {
       return (
         <>
           <LoginPage
+            subtitle={route.page === 'cli' ? '登录后继续授权 CueDo CLI。' : undefined}
             onSuccess={async () => {
               await refreshMe();
               void refreshActors();
@@ -708,10 +730,12 @@ export function App() {
       );
     }
 
+    if (route.page === 'cli') return <CliAuthorizePage actor={currentActor} />;
+
     const activeSidebarPage = route.page === 'space' ? 'space' : 'cue';
 
     return (
-      <div className="flex h-dvh overflow-hidden bg-[var(--surface-shell)]">
+      <div className="workbench flex h-dvh overflow-hidden bg-[var(--surface-shell)]" data-collapsed={sidebarCollapsed}>
         <Sidebar
           actor={currentActor}
           onOpenSettings={() => {
@@ -738,13 +762,14 @@ export function App() {
           {route.page === 'space' && activeSpace ? (
             <>
               <SpaceHeader
-                onOpenMenu={() => setMobileSidebarOpen(true)}
+                onOpenMenu={toggleNavigation}
                 onCreateTask={() => openTask()}
                 space={activeSpace}
                 members={spaceMembers}
                 availableTags={availableTags}
                 viewMode={viewMode}
                 tableControls={<TableColumnMenu {...table} />}
+                listControls={<ListSortMenu {...listSort} />}
                 listGroupBy={listGroupBy}
                 filters={filters}
                 totalCount={spaceTotal}
@@ -763,6 +788,8 @@ export function App() {
                 ) : viewMode !== 'board' ? (
                   <TaskRows
                     columns={table.columns}
+                    listSort={listSort}
+                    onQuickCreateInGroup={openTask}
                     items={spaceItems}
                     loading={spaceLoading}
                     isFiltered={isSpaceFiltered}
@@ -806,6 +833,8 @@ export function App() {
                       })
                     }
                     onMoveStatus={handleOptimisticStatusChange}
+                    onChangePriority={handleOptimisticPriorityChange}
+                    onChangeAssignee={handleOptimisticAssigneeChange}
                     onResetFilters={() => setFilters(EMPTY_FILTERS)}
                     onCreateTask={() => openTask()}
                     onQuickCreateInColumn={openTask}
@@ -816,7 +845,7 @@ export function App() {
           ) : (
             <GlobalCueView
               onCreateTask={() => openTask()}
-              onOpenMenu={() => setMobileSidebarOpen(true)}
+              onOpenMenu={toggleNavigation}
               cueItems={globalCueItems}
               doingItems={globalDoingItems}
               todoItems={globalTodoItems}

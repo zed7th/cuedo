@@ -1,0 +1,109 @@
+name: 检查与发布
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+      - run: bun install --frozen-lockfile
+      - name: 从正式标签写入统一版本
+        if: github.ref_type == 'tag' && github.event.deleted == false
+        run: |
+          bun scripts/version.ts "$GITHUB_REF_NAME"
+          bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - name: 构建应用和五个平台的 CLI
+        if: github.ref_type == 'tag' && github.event.deleted == false
+        run: |
+          bun run build
+          bun scripts/release.ts "$GITHUB_REF_NAME"
+          cd dist/release
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        if: github.ref_type == 'tag' && github.event.deleted == false
+        with:
+          name: cuedo-release
+          path: dist/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  smoke:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.deleted == false
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: cuedo-release
+          path: release
+      - name: 在目标系统安装并运行 CLI
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir mock
+          cat > mock/curl <<'EOF'
+          #!/bin/sh
+          set -eu
+          while [ "$#" -gt 0 ] && [ "$1" != -o ]; do shift; done
+          cp "release/${3##*/}" "$2"
+          EOF
+          chmod +x mock/curl
+          export CUEDO_INSTALL_DIR="$RUNNER_TEMP/bin"
+          PATH="$PWD/mock:$PATH" sh release/install.sh
+          test "v$("$CUEDO_INSTALL_DIR/cuedo" --version)" = "$GITHUB_REF_NAME"
+          "$CUEDO_INSTALL_DIR/cuedo" login --help
+      - name: 在 Windows 安装并运行 CLI
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:CUEDO_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'bin'
+          function Invoke-WebRequest {
+            param([switch] $UseBasicParsing, [uri] $Uri, [string] $OutFile, [int] $TimeoutSec)
+            Copy-Item -LiteralPath (Join-Path 'release' $Uri.Segments[-1]) -Destination $OutFile
+          }
+          $script = Get-Content -Raw -Encoding UTF8 release/install.ps1
+          & ([scriptblock]::Create($script))
+          $exe = Join-Path $env:CUEDO_INSTALL_DIR 'cuedo.exe'
+          if ("v$(& $exe --version)" -ne $env:GITHUB_REF_NAME) { throw 'CLI 版本不匹配' }
+          & $exe login --help
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.deleted == false
+    needs: smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: cuedo-release
+          path: release
+      - name: 校验并创建 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: release
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "CueDo $GITHUB_REF_NAME" --generate-notes \
+            SHA256SUMS install.sh install.ps1 cuedo-*.tar.gz cuedo-windows-x64.zip

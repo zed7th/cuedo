@@ -196,6 +196,9 @@ export function getAuth(c: Context<AppEnv>): AuthIdentity {
 
 /** 校验当前身份必须为人类账号（用于 Agent 管理、Token 签发、系统设置等） */
 export function assertHumanAuth(auth: AuthIdentity): void {
+  if (auth.tokenAllowedSpaceIds !== null) {
+    throw Errors.forbidden('受限空间令牌不能管理身份或签发其他令牌');
+  }
   if (auth.actor.kind !== 'human') {
     throw Errors.forbidden('该操作仅限人类账号执行');
   }

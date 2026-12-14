@@ -12,6 +12,7 @@ import {
   GitProviderSchema,
   HandleSchema,
   IsoDateTimeSchema,
+  ItemIndexEntrySchema,
   ItemLinkSchema,
   ItemPrioritySchema,
   ItemStatusSchema,
@@ -189,7 +190,7 @@ export const CreateApiTokenResponseSchema = z.object({
 });
 export type CreateApiTokenResponse = z.infer<typeof CreateApiTokenResponseSchema>;
 
-// --- 任务确定性读写与 Undo ---
+// --- 任务确定性读写 ---
 
 export const ListItemsQuerySchema = z.object({
   parent_seq: z.number().int().positive().optional(),
@@ -204,6 +205,42 @@ export const ListItemsQuerySchema = z.object({
   offset: z.number().int().nonnegative().optional(),
 });
 export type ListItemsQuery = z.infer<typeof ListItemsQuerySchema>;
+
+/** 会话接续只返回当前身份在单个空间的摘要，避免把正文和附件带入上下文。 */
+export const TaskContextQuerySchema = z.object({
+  limit: z.number().int().min(1).max(50).default(5),
+  offset: z.number().int().nonnegative().default(0),
+});
+export type TaskContextQuery = z.infer<typeof TaskContextQuerySchema>;
+
+export const TaskSummarySchema = ItemIndexEntrySchema.pick({
+  seq: true,
+  title: true,
+  status: true,
+  priority: true,
+  version: true,
+  parent_seq: true,
+  progress: true,
+  cue_to_handle: true,
+  due_at: true,
+  updated_at: true,
+  assignee_handle: true,
+});
+export type TaskSummary = z.infer<typeof TaskSummarySchema>;
+
+const TaskGroupSchema = z.object({
+  total: z.number().int().nonnegative(),
+  items: z.array(TaskSummarySchema),
+});
+export const TaskContextResponseSchema = z.object({
+  space_slug: SlugSchema,
+  actor: ActorSummarySchema.pick({ handle: true, kind: true }),
+  doing: TaskGroupSchema,
+  todo: TaskGroupSchema,
+  cue: TaskGroupSchema,
+  waiting: TaskGroupSchema,
+});
+export type TaskContextResponse = z.infer<typeof TaskContextResponseSchema>;
 
 export const CreateItemRequestSchema = z.object({
   title: z.string().trim().min(1).max(MAX_TITLE_LENGTH),
@@ -236,7 +273,7 @@ export const UpdateItemRequestSchema = z.object({
   tags_remove: TagsArraySchema.optional(),
   assignee_id: z.string().nullable().optional(),
   assignee_handle: z.string().trim().min(1).nullable().optional(),
-  claim: z.boolean().optional(),
+  claim: z.boolean().optional().describe('仅认领未指派或自己名下的待办，需携带版本号'),
   cue_to_id: z.string().nullable().optional(),
   cue_to_handle: z.string().trim().min(1).nullable().optional(),
   parent_seq: z.number().int().positive().nullable().optional(),
@@ -268,19 +305,6 @@ export const CueItemRequestSchema = z.object({
   raw_input: z.string().nullable().optional(),
 });
 export type CueItemRequest = z.infer<typeof CueItemRequestSchema>;
-
-export const UndoRequestSchema = z.object({
-  event_id: z.string().min(1).optional(),
-  target_seq: z.number().int().positive().optional(),
-});
-export type UndoRequest = z.infer<typeof UndoRequestSchema>;
-
-export const UndoResponseSchema = z.object({
-  reverted_event_id: z.string(),
-  new_event_id: z.string(),
-  item: ItemWithRelationsSchema,
-});
-export type UndoResponse = z.infer<typeof UndoResponseSchema>;
 
 // --- Git Issue 双向同步集成 ---
 

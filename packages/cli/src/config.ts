@@ -6,6 +6,8 @@ import { API_TOKEN_DISPLAY_PREFIX_LENGTH } from '@cuedo/shared';
 
 /** 持久化至磁盘的配置结构 */
 export interface StoredConfig {
+  /** 浏览器签发的凭据只可发回原实例。 */
+  browserLogin?: boolean;
   url?: string;
   token?: string;
   space?: string;
@@ -90,6 +92,7 @@ export function loadStoredConfig(configPath: string = getConfigPath()): StoredCo
     }
     if (typeof obj.token === 'string' && obj.token.trim()) {
       result.token = obj.token.trim();
+      if (obj.browserLogin === true) result.browserLogin = true;
     }
     if (typeof obj.space === 'string' && obj.space.trim()) {
       result.space = obj.space.trim();
@@ -116,6 +119,7 @@ export function saveStoredConfig(
   }
   if (config.token?.trim()) {
     clean.token = config.token.trim();
+    if (config.browserLogin) clean.browserLogin = true;
   }
   if (config.space?.trim()) {
     clean.space = config.space.trim();
@@ -146,7 +150,10 @@ export function updateStoredConfig(
       next.url = normalizeServerUrl(trimmed);
     }
   }
+  if (current.browserLogin && next.url !== current.url && patch.token === undefined)
+    throw new CliConfigError('请先执行 cuedo logout，再更换登录实例');
   if (patch.token !== undefined) {
+    delete next.browserLogin;
     const trimmed = patch.token.trim();
     if (trimmed === '') {
       delete next.token;
@@ -193,11 +200,13 @@ export function resolveConfig(
   };
 
   const urlPicked = pick(overrides.url, env.CUEDO_URL, fileCfg.url);
-  const tokenPicked = pick(overrides.token, env.CUEDO_TOKEN, fileCfg.token);
+  const url = urlPicked.value ? normalizeServerUrl(urlPicked.value) : undefined;
+  const storedToken = fileCfg.browserLogin && url !== fileCfg.url ? undefined : fileCfg.token;
+  const tokenPicked = pick(overrides.token, env.CUEDO_TOKEN, storedToken);
   const spacePicked = pick(overrides.space, env.CUEDO_SPACE, fileCfg.space);
 
   return {
-    url: urlPicked.value ? normalizeServerUrl(urlPicked.value) : undefined,
+    url,
     token: tokenPicked.value,
     space: spacePicked.value,
     sources: {
@@ -217,12 +226,12 @@ export function requireConnectionConfig(resolved: ResolvedConfig): {
 } {
   if (!resolved.url) {
     throw new CliConfigError(
-      '尚未配置 CueDo 服务地址。请运行 `cuedo config set --url http://localhost:3000` 或设置环境变量 CUEDO_URL。',
+      '尚未配置 CueDo 服务地址。请运行 `cuedo login <实例地址>` 或设置环境变量 CUEDO_URL。',
     );
   }
   if (!resolved.token) {
     throw new CliConfigError(
-      '尚未配置 API Token。请运行 `cuedo config set --token cd_xxx` 或设置环境变量 CUEDO_TOKEN。',
+      '当前实例尚未登录。请运行 `cuedo login` 或设置环境变量 CUEDO_TOKEN。',
     );
   }
   return {

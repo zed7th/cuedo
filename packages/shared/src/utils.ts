@@ -9,7 +9,26 @@ import {
   type ItemPriorityMeta,
   type ItemStatus,
 } from './constants.ts';
-import type { Attachment, ItemLink, ItemSnapshot } from './schemas/domain.ts';
+import type { TaskSummary } from './schemas/api.ts';
+import type { Attachment, ItemLink, ItemSnapshot, ItemWithRelations } from './schemas/domain.ts';
+
+/** 进展只取一行摘要，完整内容通过任务详情读取。 */
+export function summarizeTask(item: ItemWithRelations): TaskSummary {
+  const progress = item.snapshot.progress?.replace(/\s+/g, ' ').trim();
+  return {
+    seq: item.seq,
+    title: item.title,
+    status: item.status,
+    priority: item.priority,
+    version: item.version,
+    parent_seq: item.parent_seq,
+    progress: progress && progress.length > 160 ? progress.slice(0, 159) + '…' : progress || null,
+    assignee_handle: item.assignee?.handle ?? null,
+    cue_to_handle: item.cue_to?.handle ?? null,
+    due_at: item.due_at,
+    updated_at: item.updated_at,
+  };
+}
 
 /** 格式化任务短号，如 42 -> "#42" */
 export function formatSeq(seq: number): string {

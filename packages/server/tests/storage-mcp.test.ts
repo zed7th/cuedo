@@ -50,6 +50,57 @@ async function callMcp(
 }
 
 describe('BlobStore 附件存储、MCP Streamable HTTP 与静态 SPA 托管', () => {
+  test('正文图片可通过会话直接读取，移除关联或删除文件后不再重复挂载', async () => {
+    handle = createTestServer();
+    const { app } = handle;
+    const { cookie, space } = await setupAdmin(app);
+    const base = `/api/v1/spaces/${space.slug}`;
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    );
+    const form = new FormData();
+    form.append('file', new File([png], 'image.png', { type: 'image/png' }));
+    const uploaded = await app.request(base + '/attachments', {
+      method: 'POST',
+      headers: { Cookie: cookie },
+      body: form,
+    });
+    expect(uploaded.status).toBe(201);
+    const { attachment } = (await uploaded.json()) as { attachment: { url: string; id: string } };
+    const { url, id } = attachment;
+    const body = '![截图](' + url + ')\n\n正文';
+    const created = await reqJson(app, base + '/items', {
+      cookie,
+      method: 'POST',
+      body: { title: '查看附件', body, attachment_ids: [id] },
+    });
+    expect(await created.json()).toMatchObject({
+      item: { version: 1, attachments: [{ id, url }] },
+    });
+    const picture = await app.request(url, { headers: { Cookie: cookie, Accept: 'image/*' } });
+    expect(picture.headers.get('Content-Type')).toBe('image/png');
+    expect(Buffer.from(await picture.arrayBuffer())).toEqual(png);
+    const path = base + '/items/1';
+    const unlinked = await reqJson(app, path, {
+      cookie,
+      method: 'PATCH',
+      body: { expected_version: 1, body: '正文', remove_attachment_ids: [id] },
+    });
+    expect(await unlinked.json()).toMatchObject({ item: { version: 2, attachments: [] } });
+    const linked = await reqJson(app, path, {
+      cookie,
+      method: 'PATCH',
+      body: { expected_version: 2, body, add_attachment_ids: [id] },
+    });
+    expect(await linked.json()).toMatchObject({ item: { version: 3, attachments: [{ id }] } });
+    expect((await reqJson(app, url, { cookie, method: 'DELETE' })).status).toBe(200);
+    expect(await (await reqJson(app, path, { cookie })).json()).toMatchObject({
+      item: { version: 4, snapshot: { body: '正文', attachment_ids: [] }, attachments: [] },
+    });
+    expect((await reqJson(app, url, { cookie })).status).toBe(404);
+  });
+
   test('Local BlobStore：上传、Range 206 播放、ETag 304、防路径穿越、空间鉴权与删除', async () => {
     handle = createTestServer({
       env: { CUEDO_MAX_UPLOAD_MB: '1' },
@@ -402,6 +453,21 @@ describe('BlobStore 附件存储、MCP Streamable HTTP 与静态 SPA 托管', ()
     expect(parsedErr.error.code).toBe('VERSION_CONFLICT');
     expect(parsedErr.error.details.current_version).toBe(3);
     expect(parsedErr.error.details.latest_item.version).toBe(3);
+
+    // 版本正确也不能用认领把等待验收的任务改回进行中。
+    const reclaim = await callMcp(app, ccToken, 'tools/call', {
+      name: 'update_task',
+      arguments: { seq: 1, expected_version: 3, claim: true },
+    });
+    const rejected = (await reclaim.json()) as { result: { isError: boolean } };
+    expect(rejected.result.isError).toBe(true);
+
+    const children = await callMcp(app, ccToken, 'tools/call', {
+      name: 'list_tasks',
+      arguments: { space: 'inbox', parent_seq: 1 },
+    });
+    const filtered = (await children.json()) as { result: { structuredContent: { total: number } } };
+    expect(filtered.result.structuredContent.total).toBe(0);
 
     // 7. get_task 获取完整活快照
     const getRes = await callMcp(app, ccToken, 'tools/call', {

@@ -143,8 +143,8 @@ describe('常量与基础标量 Schema', () => {
   });
 });
 
-describe('无状态决策模型 6 个正交动作 Schema', () => {
-  test('支持 $new_1 临时引用串联、多模态 caption、query、undo 与 clarify', () => {
+describe('无状态决策模型动作 Schema', () => {
+  test('支持 $new_1 临时引用串联、多模态 caption、query 与 clarify', () => {
     const output = RouterOutputSchema.parse({
       confidence: 'high',
       reply: '已创建登录修复任务并分配给 @cc，同时附加了截图说明',
@@ -178,10 +178,6 @@ describe('无状态决策模型 6 个正交动作 Schema', () => {
           limit: 20,
         },
         {
-          type: 'undo',
-          target_seq: 42,
-        },
-        {
           type: 'clarify',
           reason: '存在多条包含“登录”的活跃任务，请点选具体目标',
           candidates: [
@@ -198,9 +194,9 @@ describe('无状态决策模型 6 个正交动作 Schema', () => {
       ],
     });
 
-    expect(output.actions).toHaveLength(6);
+    expect(output.actions).toHaveLength(5);
     expect(output.actions[0]?.type).toBe('create');
-    expect(output.actions[5]?.type).toBe('clarify');
+    expect(output.actions[4]?.type).toBe('clarify');
   });
 
   test('CommandRequestSchema 拒绝完全空请求，允许纯贴图或纯 resolved_action', () => {

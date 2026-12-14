@@ -1,4 +1,6 @@
 import type {
+  CliLoginOptions,
+  CliDecision,
   AcceptInviteRequest,
   Actor,
   ActorSummary,
@@ -49,8 +51,6 @@ import type {
   SpaceSummary,
   TestLlmResponse,
   TestWebhookResponse,
-  UndoRequest,
-  UndoResponse,
   UpdateAgentRequest,
   UpdateAppSettingsRequest,
   UpdateGitIntegrationRequest,
@@ -167,6 +167,10 @@ function commentPath(space: string, seq: number) {
   return `/spaces/${encodeURIComponent(space)}/items/${seq}/comments`;
 }
 export const api = {
+  verifyCli: (user_code: string) =>
+    request<CliLoginOptions>('/auth/cli/verify', { method: 'POST', body: { user_code } }),
+  decideCli: (body: CliDecision) =>
+    request<{ ok: boolean }>('/auth/cli/decision', { method: 'POST', body }),
   authProviders: () => request<AuthProviders>('/auth/providers'),
   authorize: async (body: StartAuthorization) => {
     const { url } = await request<AuthorizationResponse>('/auth/start', { method: 'POST', body });
@@ -360,7 +364,7 @@ export const api = {
     });
   },
 
-  // --- 4.5 任务、活快照、事件流水与一键 Undo ---
+  // --- 4.5 任务、活快照、事件流水 ---
   async listItems(
     spaceIdOrSlug: string,
     params: ListItemsParams = {},
@@ -428,13 +432,6 @@ export const api = {
       `/spaces/${encodeURIComponent(spaceIdOrSlug)}/items/${seq}/events`,
     );
     return res.events;
-  },
-
-  undo(spaceIdOrSlug: string, payload: UndoRequest = {}): Promise<UndoResponse> {
-    return request<UndoResponse>(`/spaces/${encodeURIComponent(spaceIdOrSlug)}/undo`, {
-      method: 'POST',
-      body: payload,
-    });
   },
 
   // --- 4.7 附件上传与删除 ---

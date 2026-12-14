@@ -148,6 +148,7 @@ export function createCueDoMcpServer(
         const query = {
           statuses,
           assignee: args.assignee,
+          parent_seq: args.parent_seq,
           cue_to: args.cue_to,
           tag: args.tag,
           priority: args.priority,

@@ -1,3 +1,4 @@
+import { removeBodyAttachment } from '@cuedo/shared/markdown';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { ulid } from 'ulid';
@@ -243,28 +244,25 @@ export function createAttachmentRoutes(ctx: AppContext): Hono<AppEnv> {
       throw Errors.forbiddenSpace('无权删除该附件');
     }
 
-    // 若绑定到某任务，从其 snapshot.attachment_ids 中移除该附件 ID
+    // 使用常规任务更新路径，让正文、附件关联、版本与实时通知一起变更。
     if (row.itemId) {
-      const itemRow = ctx.db
-        .select()
-        .from(items)
-        .where(eq(items.id, row.itemId))
-        .get();
-      if (itemRow) {
-        const snap = parseItemSnapshot(itemRow.snapshot);
-        if (snap.attachment_ids.includes(id)) {
-          const nextSnap = {
-            ...snap,
-            attachment_ids: snap.attachment_ids.filter((aid) => aid !== id),
-          };
-          ctx.db
-            .update(items)
-            .set({
-              snapshot: JSON.stringify(nextSnap),
-              updatedAt: new Date().toISOString(),
-            })
-            .where(eq(items.id, itemRow.id))
-            .run();
+      const item = ctx.db.select().from(items).where(eq(items.id, row.itemId)).get();
+      if (item && item.spaceId === row.spaceId) {
+        const { space } = resolveSpaceOrThrow(ctx.db, row.spaceId, auth);
+        const snapshot = parseItemSnapshot(item.snapshot);
+        const body = removeBodyAttachment(snapshot.body, id);
+        if (body !== snapshot.body || snapshot.attachment_ids.includes(id)) {
+          ctx.itemService.updateItem(
+            space,
+            item.seq,
+            auth.actor.id,
+            {
+              expected_version: item.version,
+              body,
+              remove_attachment_ids: [id],
+            },
+            'ui',
+          );
         }
       }
     }

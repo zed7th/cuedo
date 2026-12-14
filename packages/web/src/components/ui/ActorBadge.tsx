@@ -1,7 +1,7 @@
 import type { ActorSummary, SpaceMember } from '@cuedo/shared';
 import { Check, UserRound } from 'lucide-react';
 import { AgentIcon } from '@/components/ui/WorkspaceIcons';
-import { formatActorDisplayName, getActorInitials } from '@/lib/format.ts';
+import { formatActorDisplayName, getActorInitials, identityTone } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import {
   DropdownMenu,
@@ -17,7 +17,30 @@ interface ActorBadgeProps {
   actorMap?: Map<string, ActorSummary>;
   size?: 'xs' | 'sm';
   showHandle?: boolean;
+  inline?: boolean;
   placeholder?: string;
+}
+
+export function ActorAvatar({ actor, size = 'xs' }: { actor: ActorSummary; size?: 'xs' | 'sm' }) {
+  if (actor.kind === 'agent') {
+    return (
+      <span className="agent-avatar">
+        <AgentIcon size={14} />
+      </span>
+    );
+  }
+  return (
+    <span
+      data-tone={identityTone(actor.handle)}
+      className={cn(
+        'member-avatar inline-flex items-center justify-center rounded-full font-medium shrink-0',
+        'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-default)]',
+        size === 'xs' ? 'size-5 text-[10px]' : 'size-6 text-xs',
+      )}
+    >
+      {getActorInitials(actor.name)}
+    </span>
+  );
 }
 
 /**
@@ -30,39 +53,39 @@ export function ActorBadge({
   actorMap,
   size = 'sm',
   showHandle = false,
+  inline = false,
   placeholder,
 }: ActorBadgeProps) {
   if (!actor) {
     if (!placeholder) return null;
-    return (
-      <span className="text-xs select-none text-[var(--text-muted)]">
-        {placeholder}
-      </span>
-    );
+    return <span className="text-xs select-none text-[var(--text-muted)]">{placeholder}</span>;
   }
 
   const display = formatActorDisplayName(actor, actorMap);
   const isAgent = actor.kind === 'agent';
-  const avatarDim = size === 'xs' ? 'size-5 text-[10px]' : 'size-6 text-xs';
 
   if (isAgent) {
     return (
       <span
         title={`${display.ownerPrefix ? `${display.ownerPrefix} 的 Agent：` : 'Agent：'}${actor.name} (@${actor.handle})`}
         className={cn(
-          'inline-flex items-center gap-1 rounded-md select-none bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] min-w-0',
+          'inline-flex items-center gap-1 text-xs select-none text-[var(--text-primary)] min-w-0',
           showHandle ? 'max-w-full' : 'max-w-[200px]',
-          size === 'xs' ? 'px-1.5 py-[2px] text-xs' : 'px-2 py-0.5 text-[12px]',
+          !inline &&
+            'rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] px-2 py-0.5',
+          !inline && size === 'xs' && 'px-1.5',
         )}
       >
-        <AgentIcon
-          size={size === 'xs' ? 10.5 : 12}
-          className="shrink-0 text-[var(--ring)]"
-        />
+        {inline ? (
+          <ActorAvatar actor={actor} size={size} />
+        ) : (
+          <AgentIcon size={12} className="shrink-0 text-[var(--ring)]" />
+        )}
         <span className="truncate font-normal">
           {display.ownerPrefix && (
             <span className="actor-owner text-[var(--text-muted)]">
-              {display.ownerPrefix}<span className="mx-1">·</span>
+              {display.ownerPrefix}
+              <span className="mx-1">·</span>
             </span>
           )}
           <span className="font-medium">{display.primary}</span>
@@ -85,20 +108,10 @@ export function ActorBadge({
         size === 'xs' ? 'text-xs' : 'text-[13px]',
       )}
     >
-      <span
-        className={cn(
-          'inline-flex items-center justify-center rounded-full font-medium shrink-0',
-          'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-default)]',
-          avatarDim,
-        )}
-      >
-        {getActorInitials(actor.name)}
-      </span>
+      <ActorAvatar actor={actor} size={size} />
       <span className="truncate text-[var(--text-secondary)]">{display.primary}</span>
       {showHandle && (
-        <span className="font-seq text-xs shrink-0 text-[var(--text-muted)]">
-          @{actor.handle}
-        </span>
+        <span className="font-seq text-xs shrink-0 text-[var(--text-muted)]">@{actor.handle}</span>
       )}
     </span>
   );
@@ -144,18 +157,12 @@ export function AssigneeQuickPicker({
           type="button"
           aria-label={assignee ? `修改负责人，当前：${assignee.name}` : '指派负责人'}
           onClick={(e) => e.stopPropagation()}
-          className={cn(
-            'group/assignee inline-flex items-center w-full max-w-full h-[28px] px-1.5 -ml-1.5 rounded-md text-left transition-colors cursor-pointer min-w-0',
-            'hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]',
-            'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-[var(--ring-focus)]',
-            'disabled:opacity-50 disabled:cursor-not-allowed',
-            className,
-          )}
+          className={cn('task-picker w-full min-w-0 text-left', className)}
         >
           {assignee ? (
-            <ActorBadge actor={assignee} actorMap={actorMap} size="xs" />
+            <ActorBadge actor={assignee} actorMap={actorMap} size="xs" inline />
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] group-hover/assignee:text-[var(--text-secondary)] transition-colors select-none">
+            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] select-none">
               <span className="inline-flex items-center justify-center size-[17px] rounded-full border border-dashed border-[var(--border-strong)]/70 shrink-0">
                 <UserRound size={9.5} strokeWidth={1.8} />
               </span>
@@ -185,7 +192,9 @@ export function AssigneeQuickPicker({
             </span>
             <span>未指派</span>
           </span>
-          {currentId === null && <Check size={12.5} className="shrink-0 text-[var(--text-primary)]" />}
+          {currentId === null && (
+            <Check size={12.5} className="shrink-0 text-[var(--text-primary)]" />
+          )}
         </DropdownMenuItem>
 
         {optionActors.length > 0 && <DropdownMenuSeparator />}
@@ -200,9 +209,7 @@ export function AssigneeQuickPicker({
               onSelect={() => {
                 if (actor.id !== currentId) onSelect(actor.id);
               }}
-              className={cn(
-                active && 'bg-[var(--bg-hover)] text-[var(--text-primary)]',
-              )}
+              className={cn(active && 'bg-[var(--bg-hover)] text-[var(--text-primary)]')}
             >
               <span className="inline-flex items-center gap-2 min-w-0">
                 {isAgent ? (

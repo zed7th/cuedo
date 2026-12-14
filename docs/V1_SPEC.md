@@ -128,7 +128,7 @@ cuedo/
 - `INDEX idx_items_cue_lookup ON items(status, cue_to_id)`
 - `INDEX idx_items_assignee_status ON items(assignee_id, status)`
 
-### 2.7 `events`（只追加审计流水与一键 Undo 底座）
+### 2.7 `events`（只追加审计流水）
 
 | 字段 | 类型 | 约束 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -139,10 +139,9 @@ cuedo/
 | `item_version` | `INTEGER` | NOT NULL | 本次变更后的版本号 |
 | `actor_id` | `TEXT` | FK -> `actors.id`, NOT NULL | 执行者 |
 | `source` | `TEXT` | NOT NULL | `'web_chat' \| 'ui' \| 'mcp' \| 'cli' \| 'git_sync' \| 'api'` |
-| `type` | `TEXT` | NOT NULL | `'item.created' \| 'item.updated' \| 'item.status_changed' \| 'item.cued' \| 'item.assigned' \| 'item.reverted' \| 'external.synced'` |
+| `type` | `TEXT` | NOT NULL | `'item.created' \| 'item.updated' \| 'item.status_changed' \| 'item.cued' \| 'item.assigned' \| 'external.synced'` |
 | `raw_input` | `TEXT` | NULL | 原始自然语言或命令摘要 |
-| `diff` | `TEXT` | NOT NULL | JSON `Record<string, { from: unknown; to: unknown }>` |
-| `prev_state` | `TEXT` | NULL | JSON 变更前完整可回滚状态（`title/status/priority/tags/assignee_id/cue_to_id/parent_seq/snapshot/due_at/completed_at`）；`item.created` 为 `NULL` |
+| `diff` | `TEXT` | NOT NULL | 仅记录变更字段，格式为 `Record<string, { from: unknown; to: unknown }>` |
 | `created_at` | `TEXT` | NOT NULL | ISO 8601 UTC |
 
 索引建议：`INDEX idx_events_space_created ON events(space_id, created_at DESC)`、`INDEX idx_events_item_ver ON events(item_id, item_version DESC)`。
@@ -291,7 +290,7 @@ cuedo/
   }
 }
 ```
-标准错误码：`UNAUTHORIZED` (401)、`FORBIDDEN` (403)、`FORBIDDEN_SPACE` (403)、`NOT_FOUND` (404)、`VALIDATION_ERROR` (400)、`CONFLICT` (409)、`VERSION_CONFLICT` (409)、`SETUP_REQUIRED` (412)、`ALREADY_INITIALIZED` (409)、`PAYLOAD_TOO_LARGE` (413)、`LLM_ERROR` (502)、`INTERNAL_ERROR` (500)。
+标准错误码：`UNAUTHORIZED` (401)、`FORBIDDEN` (403)、`FORBIDDEN_SPACE` (403)、`NOT_FOUND` (404)、`VALIDATION_ERROR` (400)、`CONFLICT` (409)、`VERSION_CONFLICT` (409)、`SETUP_REQUIRED` (412)、`ALREADY_INITIALIZED` (409)、`PAYLOAD_TOO_LARGE` (413)、`RATE_LIMITED` (429)、`LLM_ERROR` (502)、`INTERNAL_ERROR` (500)。
 
 ---
 
@@ -300,6 +299,7 @@ cuedo/
 所有 API 前缀为 `/api/v1`。具体输入/输出结构以 `packages/shared` 中的 Schema 为准。
 
 ### 4.1 健康与认证
+
 | 方法与路径 | 鉴权 | 说明 |
 | :--- | :--- | :--- |
 | `GET /api/v1/health` | 无 | 返回 `{ status, version, needs_setup, llm_configured, storage_driver }` |
@@ -307,6 +307,20 @@ cuedo/
 | `POST /api/v1/auth/login` | 无 | `{ handle, password }`，校验并写入 Session Cookie，返回 `{ actor }` |
 | `POST /api/v1/auth/logout` | Session | 清除 Session Cookie |
 | `GET /api/v1/auth/me` | 需鉴权 | 返回 `{ actor, instance_role, spaces, cue_summary: { cue_count, doing_count } }` |
+
+#### CLI 浏览器授权
+
+短码有效期 5 分钟。待授权请求仅保存在当前服务进程内，重启后需重新登录。多实例部署需将同一次授权流程路由到同一进程。Web 使用 `/cli/authorize`，仅接收手工输入的短码。设备密钥由 CLI 持有，不进入网页或 URL。
+
+| 方法与路径 | 鉴权 | 说明 |
+| --- | --- | --- |
+| `POST /api/v1/auth/cli/start` | 无 | 返回短码、设备密钥、有效期和轮询间隔 |
+| `POST /api/v1/auth/cli/verify` | 本人浏览器会话 | 校验短码，返回本人和名下 Agent 及共同可见空间 |
+| `POST /api/v1/auth/cli/decision` | 本人浏览器会话 | 拒绝或确认所选身份和空间，首个空间为默认值 |
+| `POST /api/v1/auth/cli/poll` | 设备密钥 | 等待、拒绝、过期或一次性领取限定空间的令牌 |
+| `POST /api/v1/auth/cli/logout` | Bearer | 仅吊销请求使用的令牌 |
+
+限定空间的令牌不能管理身份和其他令牌。已签发的登录凭据使用现有 `api_tokens` 存储和吊销机制。
 
 #### 外部身份与飞书
 
@@ -355,9 +369,10 @@ cuedo/
 | `POST /api/v1/tokens` | 人类 | 签发新 Token（`actor_id`, `name`, `allowed_space_ids`），仅此响应返回明文 `token` |
 | `DELETE /api/v1/tokens/:tokenId` | Token 所属人或 Agent owner | 立即吊销 Token |
 
-### 4.5 任务（Items）、事件流水与一键 Undo
+### 4.5 任务（Items）与只读活动历史
 | 方法与路径 | 鉴权 | 说明 |
 | :--- | :--- | :--- |
+| `GET /api/v1/spaces/:spaceId/context` | 空间成员 | 当前空间个人队列，每组独立应用 `limit`（默认 5，范围 1–50）和非负 `offset`，返回摘要和各组总数 |
 | `GET /api/v1/spaces/:spaceId/items` | 空间成员 | 筛选任务：`statuses`（逗号分隔）、`assignee`、`cue_to`、`tag`、`priority`、`keyword`、`include_canceled`、`limit`、`offset` |
 | `POST /api/v1/spaces/:spaceId/items` | 空间成员 | 确定性新建任务 |
 | `GET /api/v1/spaces/:spaceId/items/:seq` | 空间成员 | 任务完整详情（含 `snapshot`、`attachments[]`、`external_links[]`、`creator`/`assignee`/`cue_to` 精简信息） |
@@ -367,7 +382,10 @@ cuedo/
 | `POST /api/v1/spaces/:spaceId/items/:seq/comments` | 空间成员 | 新增 Markdown 评论，正文上限 8000 字符 |
 | `DELETE /api/v1/spaces/:spaceId/items/:seq/comments/:commentId` | 作者且为空间成员 | 删除本人评论。新增和删除发布 item.comment_changed，不递增任务版本 |
 | `GET /api/v1/spaces/:spaceId/items/:seq/events` | 空间成员 | 读取默认折叠的审计流水（按时间倒序） |
-| `POST /api/v1/spaces/:spaceId/undo` | 空间成员 | 一键撤销：`{ event_id?, target_seq? }`，基于 `event.prev_state` 完整还原并追加一条 `item.reverted` 事件 |
+
+个人队列优先展示 P0，再按最近更新时间、编号从大到小排序。只显示自己负责的进行中和待办、呼叫自己的 Cue，以及自己负责且等待别人验收的 Cue。摘要中的进展压成一行，最长 160 个字符，完整正文、要点与附件由任务详情提供。
+
+`claim: true` 要求提供 `expected_version`。任务必须处于 `todo`，负责人为空或当前调用者。认领将负责人设为调用者并转为 `doing`。禁止同时指定负责人或其他目标状态。过期版本返回 `409 VERSION_CONFLICT`，版本有效但任务不可认领返回 `409 CONFLICT`。显式改派仍通过独立的负责人更新操作完成。
 
 ### 4.6 无状态自然语言命令入口
 | 方法与路径 | 鉴权 | 说明 |
@@ -379,7 +397,7 @@ cuedo/
 | :--- | :--- | :--- |
 | `POST /api/v1/spaces/:spaceId/attachments` | 空间成员 | `multipart/form-data`（`file`, 可选 `item_seq`, `caption`），落盘 Blob 并返回 `Attachment` |
 | `GET /api/v1/attachments/:id` | 该附件所属空间成员 | `local` 驱动流式返回并支持 HTTP `Range`（206 Partial Content）；`s3` 驱动鉴权后 302 重定向到预签名 URL |
-| `DELETE /api/v1/attachments/:id` | 空间成员 | 删除记录与底层 Blob，并从对应任务 `snapshot.attachment_ids` 移除 |
+| `DELETE /api/v1/attachments/:id` | 空间成员 | 删除记录与底层 Blob，同步移除绑定任务的附件 ID 与正文中的 Markdown 附件引用 |
 
 ### 4.8 Git Integrations & External Links
 | 方法与路径 | 鉴权 | 说明 |
@@ -417,7 +435,7 @@ cuedo/
 
 ---
 
-## 5. 无状态决策模型规格（6 个正交动作）
+## 5. 无状态决策模型规格（5 种动作）
 
 ### 5.1 实时组装的极瘦上下文（严禁塞入聊天历史与 Event 流水）
 每次调用 `POST /api/v1/spaces/:spaceId/command`（未传 `resolved_action` 时）：
@@ -430,17 +448,15 @@ cuedo/
    - 对图片附件（`image/png`, `image/jpeg`, `image/webp`, `image/gif`），转成多模态消息块发送给视觉模型，要求模型在动作中自动提取任务标题/要点并为每张图生成简短 `attachment_captions[attachment_id]`，后端落库后自动回填 `attachments.caption` 与 `item.snapshot.attachment_ids`！
    - 对非图片附件，以文本摘要提供 `[附件 id=xxx filename=xxx mime=xxx]`。
 
-### 5.2 6 个正交动作 Schema（与 `packages/shared` 中 `RouterActionSchema` 1:1 严格一致）
+### 5.2 5 种动作 Schema（与 `packages/shared` 中 `RouterActionSchema` 1:1 严格一致）
 1. `create`：创建任务，支持 `temp_ref`（如 `"$new_1"`）供同批次后续动作引用；支持多模态 `attachment_ids` 与 `attachment_captions`。
 2. `update`：增量修改任务元数据与活快照（`body_mode: 'keep' | 'replace' | 'merge'`、`add_notes` / `remove_notes`、`progress`、`add_links` / `remove_link_uris`、`add_attachment_ids`、`tags_add` / `tags_remove`、`assignee`、`cue_to`、`priority`、`due_at`）。当 `body_mode === 'merge'` 时，后端先读完整旧 `snapshot.body` 再做一次零历史单步归并。
 3. `set_status`：快速流转状态（`todo | doing | cue | done | canceled`），支持附带 `cue_to`、`progress`、`add_links`。
 4. `query`：输出结构化查询条件（`statuses`, `assignee`, `cue_to`, `tag`, `priority`, `keyword`, `due_before`, `limit`），**后端直查 SQLite 返回精确结果**，杜绝模型幻觉。
-5. `undo`：撤销目标任务或当前 Space 最近一次可撤销操作。
-6. `clarify`：仅在指代严重模糊时产出，包含 `reason`、`candidates[]`、`allow_create_new` 与预填 `pending_action`。前端渲染为无状态一键按钮卡片，用户点选后直接提交 `resolved_action` 落库，**不产生多轮对话、不触发二次 LLM 调用**。
+5. `clarify`：仅在指代严重模糊时产出，包含 `reason`、`candidates[]`、`allow_create_new` 与预填 `pending_action`。前端渲染为无状态一键按钮卡片，用户点选后直接提交 `resolved_action` 落库，**不产生多轮对话、不触发二次 LLM 调用**。
 
 ### 5.3 未配置 LLM 时的确定性降级（Fallback）
 当 `llm.api_key` 为空时，后端不报错阻断，自动走内置轻量规则解析器：
-- `undo` / `撤销` -> `undo`
 - `#<seq> <todo|doing|cue|done|cancel>` 或 `完成 #<seq>` / `cue #<seq>` -> `set_status`
 - `? <关键词>` 或 `/q <关键词>` -> `query`
 - 其余文本/贴图 -> `create`（以首行作为标题，剩余行写入 `body`，自动挂载 `attachment_ids`），并在 `reply` 中温和提示可在设置页配置 LLM 解锁完整自然语言路由。
@@ -456,13 +472,13 @@ cuedo/
 ### 6.1 空间定位规则
 - 所有 Tool 严格遵守 `api_tokens.allowed_space_ids` 白名单隔离。
 - `space` 参数接受 Space `slug` 或 `id`：
-  - `list_tasks`：`space` 省略时返回当前 Token 有权访问的全部 Space 任务。
+  - `list_tasks`：`space` 省略时返回当前 Token 有权访问的全部 Space 任务。使用 `parent_seq` 查询直接子任务时须指定 `space`。
   - `get_task` / `create_task` / `update_task` / `cue_task`：若 Token 仅有 1 个授权 Space，可省略 `space` 自动定位；若授权多个 Space，则必填 `space`。
 
 ### 6.2 5 个正交 Tool
 | Tool | 关键输入参数 | 行为与约束 |
 | :--- | :--- | :--- |
-| **`list_tasks`** | `space?`, `statuses?`, `assignee?`, `cue_to?`, `tag?`, `priority?`, `keyword?`, `limit?` | 返回紧凑任务索引（默认 `todo/doing/cue`，上限 100），极省 Token |
+| **`list_tasks`** | `space?`, `statuses?`, `assignee?`, `cue_to?`, `parent_seq?`, `tag?`, `priority?`, `keyword?`, `limit?` | 返回紧凑任务索引（默认 `todo/doing/cue`，上限 100），极省 Token |
 | **`get_task`** | `space?`, `seq` | 返回纯净活快照 + 附件摘要（含 `caption` 与下载 URL）+ 关联 Git Issue + `version` |
 | **`create_task`** | `space?`, `title`, `body?`, `notes?`, `priority?`, `tags?`, `assignee?`, `status?`, `cue_to?`, `parent_seq?`, `due_at?`, `links?` | 创建任务并返回完整结构 |
 | **`update_task`** | `space?`, `seq`, `expected_version`（必填）, `title?`, `status?`, `assignee?`, `claim?`, `cue_to?`, `priority?`, `body?`, `add_notes?`, `remove_notes?`, `progress?`, `add_links?`, `remove_link_uris?`, `tags_add?`, `tags_remove?`, `due_at?` | CAS 乐观锁更新；若版本不匹配返回 `isError: true` 且附带 `current_version`、`latest_item` 与增量 Diff |
@@ -486,7 +502,6 @@ cuedo/
 - `item.updated`: `{ space_id, space_slug, item, event_id, diff }`
 - `item.status_changed`: `{ space_id, space_slug, item, event_id, from_status, to_status }`
 - `item.cued`: `{ space_id, space_slug, item, event_id, cue_to_id }`
-- `item.reverted`: `{ space_id, space_slug, item, event_id, reverted_event_id }`
 - `space.updated`: `{ space }`
 - `space.member_changed`: `{ space_id }`
 
@@ -495,7 +510,7 @@ cuedo/
 ## 8. Outgoing Webhook 与 Git Issue 双向同步规则
 
 ### 8.1 Outgoing Webhook 签名与重试
-- 触发事件：`item.created`、`item.updated`、`item.status_changed`、`item.cued`、`item.assigned`、`item.reverted`。
+- 触发事件：`item.created`、`item.updated`、`item.status_changed`、`item.cued`、`item.assigned`。
 - 请求头：
   - `Content-Type: application/json`
   - `X-CueDo-Event`: 事件类型
@@ -545,11 +560,16 @@ cuedo/
 
 ## 10. CLI（`cuedo`）命令规格
 
+安装脚本与各平台二进制通过 [GitHub Releases](https://github.com/zed7th/cuedo/releases) 分发。安装与升级默认使用最新正式版，指定 `--tag` 可切换到特定版本。实例地址仅用于登录和业务请求。
+
 配置优先级：命令行参数 > 环境变量（`CUEDO_URL`, `CUEDO_TOKEN`, `CUEDO_SPACE`）> `~/.config/cuedo/config.json`。  
 所有数据读写命令统一支持 `--json`（机器友好）与 `-s, --space <slug>`。
 
 ```bash
-# 认证与上下文配置
+# 浏览器登录，或在无人值守环境中单独配置 Token
+cuedo login https://tasks.example.com
+cuedo upgrade [--check] [--tag v0.2.0]
+cuedo logout
 cuedo config set --url http://localhost:3000 --token cd_xxx --space inbox
 cuedo config show
 cuedo spaces                              # 列出可见空间
@@ -559,9 +579,20 @@ cuedo "修一下登录 500，先不用兼容旧 Token，指给 @cc"   # 直连�
 cuedo cue                                 # 查看全局 ⚡ Cue 我的（cue + doing + todo）
 cuedo ls [--status todo,doing] [--mine] [--tag auth] [--json]
 cuedo show <seq> [--json]
-cuedo undo [seq]
 
-# 确定性读写原语（与 MCP 能力 1:1 对等）
+# 会话接续与日常交付
+cuedo me
+cuedo context [--limit 5] [--offset 0]
+cuedo current
+cuedo todo
+cuedo next
+cuedo ls --compact --json
+cuedo start <ref> [进展]
+cuedo progress <ref> <进展>
+cuedo cue <ref> <说明> [--to handle] [--link kind:uri]
+cuedo add <标题> --parent <seq> --assignee me
+
+# 完整读写命令
 cuedo get <seq> [--json]
 cuedo create <title> [--body ...] [--note ...] [--priority urgent|high|normal|low] [--tag ...] [--assignee handle] [--status ...] [--json]
 cuedo update <seq> --version <n> [--status ...] [--claim] [--assignee ...] [--progress ...] [--add-note ...] [--add-link kind:uri] [--json]
@@ -574,6 +605,13 @@ cuedo mcp serve
 ```
 
 ---
+
+### 10.1 CLI 版本引用与输出
+
+- `ref` 格式为 `空间slug:编号@版本`。显式空间覆盖默认配置，与显式 `-s` 冲突时拒绝执行。允许 `42@3` 或 `42 --version 3`。读取返回最新快照，写入不得自行推断版本或在冲突后自动重试。
+- `context` 的分组项包含 `ref`。`next`、`get`、`create`、`start`、`progress`、`cue <ref> <说明>` 等在 JSON 顶层返回 `ref`。`next` 只读且优先进行中，其次为我的待办，空队列返回 `ref: null` 和 `item: null`。
+- 无参 `cue` 仍为全局收件箱。快捷验收省略 `--to` 时检查默认接收人，非人类或未知则提示显式选择。原有 `cue-task` 和 MCP `cue_task` 保留原接收人规则。
+- 启用 `--json` 时成功结果写入 stdout，失败以非零状态退出并将结构化错误写入 stderr。
 
 ## 11. 部署与运行约定
 

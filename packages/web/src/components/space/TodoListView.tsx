@@ -4,6 +4,7 @@ import {
   ITEM_PRIORITIES,
   PRIORITY_WEIGHT,
   type ActorSummary,
+  type BoardColumn,
   type ItemPriority,
   type ItemStatus,
   type ItemWithRelations,
@@ -19,7 +20,7 @@ import {
   ExternalLink,
   UserRound,
 } from 'lucide-react';
-import { AttachmentIcon, DateIcon } from '@/components/ui/WorkspaceIcons';
+import { AddIcon, AttachmentIcon, DateIcon } from '@/components/ui/WorkspaceIcons';
 import {
   formatDateTime,
   formatDueDate,
@@ -30,7 +31,7 @@ import {
 } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import { ActorBadge, AssigneeQuickPicker } from '../ui/ActorBadge.tsx';
-import { Badge } from '../ui/badge.tsx';
+import { Badge, TaskTag } from '../ui/badge.tsx';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,6 +52,8 @@ export interface TodoListViewProps {
   loading: boolean;
   isFiltered: boolean;
   groupBy: ListGroupBy;
+  listSort: ReturnType<typeof useListSort>;
+  onQuickCreateInGroup?: (status: BoardColumn) => void;
   members: SpaceMember[];
   selectedSeq: number | null;
   actorMap: Map<string, ActorSummary>;
@@ -63,9 +66,9 @@ export interface TodoListViewProps {
 }
 
 /** 表头和数据行共用列宽，按工作区实际宽度收起辅助字段。 */
-const COL_PRIORITY = 'task-priority w-[84px] shrink-0 flex items-center';
+const COL_PRIORITY = 'task-priority w-[76px] shrink-0 flex items-center';
 const COL_SEQ = 'task-seq w-[54px] shrink-0 flex items-center';
-const COL_STATUS = 'task-status w-[86px] shrink-0 flex items-center';
+const COL_STATUS = 'task-status w-[72px] shrink-0 flex items-center';
 const COL_TASK = 'task-title flex-1 min-w-0';
 const COL_ASSIGNEE = 'task-assignee flex w-[128px] shrink-0 items-center';
 const COL_DUE = 'task-due flex w-[90px] shrink-0 items-center';
@@ -108,6 +111,57 @@ function sortTableItems(
   });
 }
 
+export function useListSort() {
+  const [sortField, setSortField] = useState<SortField>('priority');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const handleToggleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      // 分级与截止时间默认升序（P0 最前、最早截止最前），编号与更新时间默认降序（最新在前）
+      setSortDir(field === 'priority' || field === 'due_at' ? 'asc' : 'desc');
+    }
+  };
+
+  return { sortField, sortDir, handleToggleSort };
+}
+
+const sortLabels = { priority: '优先级', seq: '编号', due_at: '截止日期', updated_at: '更新时间' };
+
+export function ListSortMenu({
+  sortField,
+  sortDir,
+  handleToggleSort,
+}: ReturnType<typeof useListSort>) {
+  const direction = sortDir === 'asc' ? '升序' : '降序';
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="list-sort gap-1 px-2"
+          aria-label={`列表排序，当前按${sortLabels[sortField]}${direction}`}
+          title="选择排序字段，再次选择切换方向"
+        >
+          {sortDir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+          {sortLabels[sortField]}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {(Object.keys(sortLabels) as SortField[]).map((field) => (
+          <DropdownMenuItem key={field} onSelect={() => handleToggleSort(field)}>
+            按{sortLabels[field]}排序
+            {sortField === field &&
+              (sortDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 interface TableGroup {
   key: string;
   header: ReactNode;
@@ -116,6 +170,7 @@ interface TableGroup {
   /** 是否使用 Cue 柔和暖琥珀轻托区 */
   isCueSurface?: boolean;
   defaultCollapsed?: boolean;
+  createStatus?: BoardColumn;
 }
 
 /** 可排序列头按钮（极简克制，悬停/激活清晰反馈方向箭头） */
@@ -160,7 +215,7 @@ function SortHeaderButton({
         <ArrowUpDown
           size={10.5}
           strokeWidth={1.85}
-          className="opacity-55 group-hover/sort:opacity-100 transition-opacity shrink-0"
+          className="opacity-0 group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100 transition-opacity shrink-0"
         />
       )}
     </button>
@@ -176,6 +231,8 @@ export function TodoListView({
   loading,
   isFiltered,
   groupBy,
+  listSort,
+  onQuickCreateInGroup,
   members,
   selectedSeq,
   actorMap,
@@ -186,32 +243,21 @@ export function TodoListView({
   onResetFilters,
   onCreateTask,
 }: TodoListViewProps) {
-  const [sortField, setSortField] = useState<SortField>('priority');
-  const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const { sortField, sortDir, handleToggleSort } = listSort;
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({
     'status:canceled': true,
   });
-
-  const handleToggleSort = (field: SortField) => {
-    if (sortField === field) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortField(field);
-      // 分级与截止时间默认升序（P0 最前、最早截止最前），编号与更新时间默认降序（最新在前）
-      setSortDir(field === 'priority' || field === 'due_at' ? 'asc' : 'desc');
-    }
-  };
 
   const toggleGroupCollapsed = (groupKey: string, currentCollapsed: boolean) => {
     setCollapsedMap((prev) => ({ ...prev, [groupKey]: !currentCollapsed }));
   };
 
   const sortedFlatItems = useMemo(
-    () => sortTableItems(items, sortField, sortDir),
-    [items, sortField, sortDir],
+    () => (groupBy === 'none' ? sortTableItems(items, sortField, sortDir) : []),
+    [groupBy, items, sortField, sortDir],
   );
 
-  // 根据当前分组模式组装有序分组（零任务分组自动隐藏，避免空占版面）
+  // 隐藏无任务的分组。
   const groups = useMemo<TableGroup[]>(() => {
     if (groupBy === 'none') return [];
 
@@ -228,9 +274,10 @@ export function TodoListView({
           items: sorted,
           isCueSurface: status === 'cue',
           defaultCollapsed: status === 'canceled',
+          createStatus: status === 'canceled' ? undefined : status,
           header: (
             <span className="inline-flex items-center gap-2 min-w-0">
-              <StatusIcon status={status} size={13} />
+              <StatusIcon status={status} size={15} />
               <span
                 className={cn(
                   'text-[13px] font-semibold tracking-[-0.01em]',
@@ -268,7 +315,9 @@ export function TodoListView({
                 className="text-[13px] font-semibold tracking-[-0.01em] shrink-0"
                 style={{
                   color:
-                    priority === 'urgent' || priority === 'high' ? meta.color : 'var(--text-primary)',
+                    priority === 'urgent' || priority === 'high'
+                      ? meta.color
+                      : 'var(--text-primary)',
                 }}
               >
                 {meta.groupTitle}
@@ -323,7 +372,7 @@ export function TodoListView({
         items: sorted,
         header: bucket.actor ? (
           <span className="inline-flex items-center gap-2 min-w-0">
-            <ActorBadge actor={bucket.actor} actorMap={actorMap} size="xs" showHandle />
+            <ActorBadge actor={bucket.actor} actorMap={actorMap} size="xs" inline showHandle />
           </span>
         ) : (
           <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-muted)]">
@@ -378,6 +427,7 @@ export function TodoListView({
         key={item.id}
         role="row"
         data-item-seq={item.seq}
+        aria-selected={isSelected}
         tabIndex={0}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && event.target === event.currentTarget)
@@ -385,17 +435,17 @@ export function TodoListView({
         }}
         onClick={() => onSelectItem(item, visibleItems)}
         className={cn(
-          'task-line group relative flex items-center gap-2 py-2 transition-colors cursor-pointer',
+          'task-line group relative flex items-center gap-2 py-1 transition-colors cursor-pointer',
           isSelected
             ? 'bg-[var(--bg-active)]'
             : inCueGroup
               ? 'hover:bg-[var(--surface-card)]/75'
-              : 'hover:bg-[var(--bg-hover)]',
+              : 'hover:bg-[var(--surface-shell)]',
         )}
       >
         {/* Cue 状态左侧极细 2px 暖琥珀引导线（不占布局宽度，保持各列零偏移） */}
         {isCue && (
-          <span className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-[var(--cue-dot)]" />
+          <span className="cue-stripe absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-[var(--cue-dot)]" />
         )}
 
         <div className={cn(COL_SEQ, 'h-[24px]')}>
@@ -426,17 +476,15 @@ export function TodoListView({
             </span>
 
             {item.tags.slice(0, 2).map((tag) => (
-              <Badge
+              <TaskTag
                 key={tag}
-                variant="subtle"
-                className="task-tag hidden lg:inline-flex max-w-[16%] truncate"
-              >
-                {tag}
-              </Badge>
+                name={tag}
+                className="task-tag hidden lg:inline-flex max-w-[16%]"
+              />
             ))}
             {item.tags.length > 2 && (
               <Badge
-                variant="subtle"
+                variant="tag"
                 title={item.tags.slice(2).join(' ')}
                 className="task-tag hidden lg:inline-flex max-w-[16%] truncate font-seq text-[10.5px]"
               >
@@ -485,7 +533,7 @@ export function TodoListView({
 
           {/* Cue 任务专属进展提示行（紧贴主行下方，克制柔和暖琥珀语义） */}
           {showCueProgressLine && (
-            <div className="cue-progress mt-1 flex items-center gap-1.5 min-w-0 text-xs leading-[1.4]">
+            <div className="cue-progress mt-0.5 flex items-center gap-1.5 min-w-0 text-xs leading-[1.4]">
               {cueTarget && (
                 <span className="font-seq text-xs shrink-0 font-medium max-w-[42%] truncate text-[var(--cue-color)]">
                   待 @{cueTarget.handle} 确认
@@ -506,7 +554,8 @@ export function TodoListView({
         <div className={cn(COL_STATUS, 'h-[24px]')}>
           <StatusQuickPicker
             status={item.status}
-            variant="pill"
+            size={16}
+            variant="inline"
             onSelect={(next) => {
               void onChangeStatus(item, next);
             }}
@@ -560,7 +609,9 @@ export function TodoListView({
               </span>
             </span>
           ) : (
-            <span className="text-xs text-[var(--text-muted)] select-none leading-none">未设置</span>
+            <span className="empty-date text-xs text-[var(--text-muted)] select-none leading-none">
+              —
+            </span>
           )}
         </div>
 
@@ -577,11 +628,11 @@ export function TodoListView({
   };
 
   return (
-    <div className="task-list pb-6" role="table" aria-label="任务分列表格">
+    <div className="task-list pb-6" data-group={groupBy} role="table" aria-label="任务分列表格">
       {/* 固定对齐列头（仅在有任务时渲染） */}
       <div
         role="row"
-        className="sticky top-0 z-10 h-8 flex items-center gap-2 bg-[var(--surface-workspace)] border-b border-[var(--border-subtle)] select-none"
+        className="list-heading sticky top-0 z-10 h-8 flex items-center gap-2 bg-[var(--surface-workspace)] select-none"
       >
         <div role="columnheader" className={COL_SEQ}>
           <SortHeaderButton
@@ -664,43 +715,53 @@ export function TodoListView({
 
       {/* 表格主体：平铺模式或分组模式 */}
       {groupBy === 'none' ? (
-        <div className="divide-y divide-[var(--border-subtle)]">
-          {sortedFlatItems.map((item) => renderRow(item, false))}
-        </div>
+        sortedFlatItems.map((item) => renderRow(item))
       ) : (
         <div>
           {groups.map((group) => {
             const isCollapsed = collapsedMap[group.key] ?? group.defaultCollapsed ?? false;
+            const { createStatus } = group;
 
             return (
-              <section key={group.key}>
-                {/* 精致可折叠分组栏 */}
-                <button
-                  type="button"
-                  onClick={() => toggleGroupCollapsed(group.key, isCollapsed)}
-                  aria-expanded={!isCollapsed}
-                  className="task-group group/sec flex items-center gap-2 w-full py-1.5 text-left transition-colors cursor-pointer select-none"
-                >
-                  <span className="text-[var(--text-muted)] group-hover/sec:text-[var(--text-secondary)] transition-colors shrink-0">
-                    {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                  </span>
-                  {group.header}
-                  <span className="font-seq text-xs text-[var(--text-muted)] shrink-0">
-                    {group.count} 项
-                  </span>
-                </button>
+              <section key={group.key} className="task-section">
+                <div className="task-section-heading">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupCollapsed(group.key, isCollapsed)}
+                    aria-expanded={!isCollapsed}
+                    className="task-group group/sec flex items-center gap-2 w-full py-1 text-left transition-colors cursor-pointer select-none"
+                  >
+                    <span className="text-[var(--text-muted)] group-hover/sec:text-[var(--text-secondary)] transition-colors shrink-0">
+                      {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                    </span>
+                    {group.header}
+                    <span className="group-count font-seq text-xs text-[var(--text-muted)] shrink-0">
+                      {group.count}
+                      <span className="sr-only"> 项</span>
+                    </span>
+                  </button>
+                  {createStatus && onQuickCreateInGroup && (
+                    <Button
+                      className="group-create hidden"
+                      variant="ghost"
+                      size="icon-xs"
+                      title={`在${STATUS_META[createStatus].cnLabel}分组新建任务`}
+                      aria-label={`在${STATUS_META[createStatus].cnLabel}分组新建任务`}
+                      onClick={() => onQuickCreateInGroup(createStatus)}
+                    >
+                      <AddIcon size={14} />
+                    </Button>
+                  )}
+                </div>
 
                 {/* 分组共用列宽，待验收行单独标色 */}
-                {!isCollapsed &&
-                  (group.isCueSurface ? (
-                    <div className="bg-[var(--cue-bg)]/50 divide-y divide-[var(--border-subtle)]">
-                      {group.items.map((item) => renderRow(item, true))}
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-[var(--border-subtle)]">
-                      {group.items.map((item) => renderRow(item, false))}
-                    </div>
-                  ))}
+                {!isCollapsed && (
+                  <div
+                    className={cn('section-rows', group.isCueSurface && 'bg-[var(--cue-bg)]/50')}
+                  >
+                    {group.items.map((item) => renderRow(item, group.isCueSurface))}
+                  </div>
+                )}
               </section>
             );
           })}

@@ -105,7 +105,6 @@ export function ItemComments({ spaceKey, seq, currentActorId, members, revision 
         members={members}
         value={body}
         onChange={setBody}
-        rows={2}
         aria-label="评论内容"
         maxLength={MAX_COMMENT_LENGTH}
         disabled={busy}
@@ -116,15 +115,16 @@ export function ItemComments({ spaceKey, seq, currentActorId, members, revision 
         <span className="text-xs text-[var(--text-muted)]">
           {body.length > MAX_COMMENT_LENGTH - 250
             ? body.length + ' / ' + MAX_COMMENT_LENGTH
-            : 'Ctrl / ⌘ + Enter 发送'}
+            : null}
         </span>
         <Button
           className="ml-auto"
+          title="Ctrl / ⌘ + Enter 发送"
           size="sm"
           disabled={busy || !body.trim()}
           onClick={() => void submit()}
         >
-          发送评论
+          发送
         </Button>
       </div>
       {error && (

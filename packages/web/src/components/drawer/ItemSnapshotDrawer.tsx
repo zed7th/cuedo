@@ -1,3 +1,5 @@
+import { bodyAttachments } from '@cuedo/shared/markdown';
+import { bodyWithFiles, useBodyFiles } from '../ui/bodyFiles';
 import { localDay, dueAtEndOfDay } from '@/lib/format';
 import {
   useCallback,
@@ -5,8 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ClipboardEvent,
-  type DragEvent,
   type FormEvent,
 } from 'react';
 import {
@@ -38,7 +38,6 @@ import {
   ListChecks,
   ExternalLink,
   FileCode2,
-  FileIcon,
   GitBranch,
   GitCommitHorizontal,
   GitPullRequest,
@@ -46,24 +45,19 @@ import {
   Link2,
   Loader2,
   Pencil,
-  Play,
   RefreshCw,
   RotateCcw,
   Tag,
   Trash2,
-  Upload,
-  User,
   X,
 } from 'lucide-react';
-import { AddIcon, AgentIcon, AttachmentIcon, CueIcon } from '@/components/ui/WorkspaceIcons';
+import { AddIcon, AttachmentIcon, CueIcon } from '@/components/ui/WorkspaceIcons';
 import { api, ApiClientError } from '@/lib/api.ts';
 import {
   copyToClipboard,
-  formatBytes,
   formatDateTime,
+  identityTone,
   formatRelativeTime,
-  isImageMime,
-  isVideoMime,
   LINK_KIND_LABEL,
   PRIORITY_META,
   STATUS_META,
@@ -71,6 +65,7 @@ import {
 import { cn } from '@/lib/utils.ts';
 import { ItemActivity } from './ItemActivity';
 import { Subtasks } from './Subtasks';
+import { ActorAvatar } from '../ui/ActorBadge';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { CustomSelect, type SelectOption } from '../ui/CustomSelect.tsx';
@@ -180,10 +175,18 @@ function TaskDetail({
   const [linkLabel, setLinkLabel] = useState('');
 
   // 附件上传与灯箱预览
-  const [uploadingAtt, setUploadingAtt] = useState(false);
-  const [dragOverAtt, setDragOverAtt] = useState(false);
   const [lightboxId, setLightboxId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const files = useBodyFiles();
+  const description = useMemo(
+    () => (item ? bodyWithFiles(item.snapshot.body, item.attachments ?? []) : ''),
+    [item],
+  );
+  useEffect(() => {
+    files.clear();
+    setEditingBody(false);
+    setLightboxId(null);
+  }, [seq, spaceKey, files.clear]);
 
   // Git Issue 绑定卡片
   const [gitIntegrations, setGitIntegrations] = useState<GitIntegration[]>([]);
@@ -194,11 +197,10 @@ function TaskDetail({
   const [gitBusy, setGitBusy] = useState(false);
 
   const [section, setSection] = useState('');
-  const [activityRevision, setActivityRevision] = useState(0);
-  const [undoBusy, setUndoBusy] = useState(false);
 
   const itemRequest = useRef(0);
   const baseBody = useRef('');
+  const baseFiles = useRef<string[]>([]);
   const baseCue = useRef<string | null>(null);
   const baseProgress = useRef<string | null>(null);
   const baseTitle = useRef('');
@@ -321,41 +323,17 @@ function TaskDetail({
     [],
   );
 
-  const memberSelectOptions: SelectOption<string>[] = useMemo(
-    () => [
-      { value: '', label: '未指派' },
-      ...members.map((m) => ({
-        value: m.actor_id,
-        label: m.actor.name,
-        sublabel: `@${m.actor.handle}`,
-        icon:
-          m.actor.kind === 'agent' ? (
-            <AgentIcon size={12} className="text-[var(--doing-color)]" />
-          ) : (
-            <User size={12} className="text-[var(--text-muted)]" />
-          ),
-      })),
-    ],
+  const memberOptions = useMemo(
+    () => members.map(({ actor_id, actor }) => ({
+      value: actor_id,
+      label: actor.name,
+      sublabel: `@${actor.handle}`,
+      icon: <ActorAvatar actor={actor} />,
+    })),
     [members],
   );
-
-  const cueTargetOptions: SelectOption<string>[] = useMemo(
-    () => [
-      { value: '', label: '默认发送给创建人' },
-      ...members.map((m) => ({
-        value: m.actor_id,
-        label: m.actor.name,
-        sublabel: `@${m.actor.handle}`,
-        icon:
-          m.actor.kind === 'agent' ? (
-            <AgentIcon size={12} className="text-[var(--doing-color)]" />
-          ) : (
-            <User size={12} className="text-[var(--text-muted)]" />
-          ),
-      })),
-    ],
-    [members],
-  );
+  const memberSelectOptions = [{ value: '', label: '未指派' }, ...memberOptions];
+  const cueTargetOptions = [{ value: '', label: '默认发送给创建人' }, ...memberOptions];
 
   const linkKindOptions: SelectOption<ItemLinkKind>[] = useMemo(
     () =>
@@ -399,10 +377,20 @@ function TaskDetail({
       return;
     setSaving(true);
     try {
-      const res = await api.updateItem(spaceKey, item.seq, {
-        expected_version: item.version,
-        ...payload,
-      });
+      const update = (changes: UpdateItemRequest) =>
+        api.updateItem(spaceKey, item.seq, { expected_version: item.version, ...changes });
+      const res =
+        payload.body !== undefined && editingBody
+          ? await files.submit(api, spaceKey, payload.body, (body, ids) => {
+              const linked = new Set(bodyAttachments(body).map((ref) => ref.id));
+              return update({
+                ...payload,
+                body,
+                add_attachment_ids: ids,
+                remove_attachment_ids: baseFiles.current.filter((id) => !linked.has(id)),
+              });
+            })
+          : await update(payload);
       itemRequest.current++;
       setItem(res.item);
       if (document.activeElement !== titleInput.current) setTitleDraft(res.item.title);
@@ -411,7 +399,6 @@ function TaskDetail({
       if (!editingBodyRef.current) setBodyDraft(res.item.snapshot.body);
       if (!editingProgressRef.current) setProgressDraft(res.item.snapshot.progress ?? '');
       onItemChanged(res.item);
-      setActivityRevision((n) => n + 1);
       if (payload.add_notes) setNoteInput('');
       if (payload.body !== undefined) setEditingBody(false);
       if (payload.progress !== undefined) setEditingProgress(false);
@@ -457,7 +444,6 @@ function TaskDetail({
       setCuePanelOpen(false);
       setCueProgress('');
       onItemChanged(res.item);
-      setActivityRevision((n) => n + 1);
       onNotify('success', `已为任务 ${item.seq} 发送 Cue`);
     } catch (err) {
       if (err instanceof ApiClientError && err.versionConflict) {
@@ -471,27 +457,22 @@ function TaskDetail({
     }
   };
 
-  /** 上传一个或多个附件并绑定至当前任务 */
-  const handleUploadAttachments = async (files: File[]) => {
-    if (!item || files.length === 0) return;
-    setUploadingAtt(true);
-    try {
-      for (const file of files) {
-        await api.uploadAttachment(spaceKey, file, { itemSeq: item.seq });
-      }
-      const updated = await api.getItem(spaceKey, item.seq);
-      setItem(updated);
-      onItemChanged(updated);
-      onNotify('success', `已上传 ${files.length} 个附件`);
-    } catch (err) {
-      onNotify('error', err instanceof ApiClientError ? err.message : '上传附件失败');
-    } finally {
-      setUploadingAtt(false);
-    }
+  const editBody = () => {
+    if (!item || saving) return;
+    setBodyDraft(description);
+    baseBody.current = item.snapshot.body;
+    baseFiles.current = item.snapshot.attachment_ids;
+    setEditingBody(true);
+  };
+
+  const addFiles = (list: FileList) => {
+    if (!item || saving || !list.length) return;
+    if (!editingBody) editBody();
+    files.insert(list, editingBody ? bodyDraft : description, setBodyDraft);
   };
 
   const handleDeleteAttachment = async (att: Attachment) => {
-    if (!item) return;
+    if (!item || !window.confirm('删除附件「' + att.filename + '」及其正文引用？')) return;
     try {
       await api.deleteAttachment(att.id);
       if (lightboxId === att.id) setLightboxId(null);
@@ -502,28 +483,6 @@ function TaskDetail({
     } catch (err) {
       onNotify('error', err instanceof ApiClientError ? err.message : '删除附件失败');
     }
-  };
-
-  /** 抽屉内支持直接 Cmd+V 粘贴截图 */
-  const handleDrawerPaste = (e: ClipboardEvent<HTMLDivElement>) => {
-    const pastedFiles: File[] = [];
-    for (const clip of Array.from(e.clipboardData.items)) {
-      if (clip.kind === 'file') {
-        const f = clip.getAsFile();
-        if (f) pastedFiles.push(f);
-      }
-    }
-    if (pastedFiles.length > 0) {
-      e.preventDefault();
-      void handleUploadAttachments(pastedFiles);
-    }
-  };
-
-  const handleDropFiles = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setDragOverAtt(false);
-    const list = Array.from(e.dataTransfer.files);
-    if (list.length > 0) void handleUploadAttachments(list);
   };
 
   /** 添加产出链接 */
@@ -574,7 +533,6 @@ function TaskDetail({
       itemRequest.current++;
       setItem(res.item);
       onItemChanged(res.item);
-      setActivityRevision((n) => n + 1);
       onNotify('success', res.synced ? '双向同步完成' : '内容已是最新，无需同步');
     } catch (err) {
       onNotify('error', err instanceof ApiClientError ? err.message : '同步失败');
@@ -599,29 +557,6 @@ function TaskDetail({
     }
   };
 
-  /** 按已确认的事件恢复到变更前。 */
-  const handleUndo = async (eventId: string) => {
-    if (!item) return;
-    setUndoBusy(true);
-    try {
-      const res = await api.undo(spaceKey, { event_id: eventId });
-      itemRequest.current++;
-      setItem(res.item);
-      if (document.activeElement !== titleInput.current) setTitleDraft(res.item.title);
-      if (document.activeElement !== parentInput.current)
-        setParentSeqDraft(res.item.parent_seq ? String(res.item.parent_seq) : '');
-      if (!editingBodyRef.current) setBodyDraft(res.item.snapshot.body);
-      if (!editingProgressRef.current) setProgressDraft(res.item.snapshot.progress ?? '');
-      onItemChanged(res.item);
-      setActivityRevision((n) => n + 1);
-      onNotify('success', `已撤销任务 ${item.seq} 的变更`);
-    } catch (err) {
-      onNotify('error', err instanceof ApiClientError ? err.message : '撤销失败');
-    } finally {
-      setUndoBusy(false);
-    }
-  };
-
   const attachments = item?.attachments ?? [];
   const externalLinks = item?.external_links ?? [];
   const index = order.indexOf(seq);
@@ -643,7 +578,21 @@ function TaskDetail({
       <div className="fixed inset-0 z-30 lg:hidden bg-[var(--bg-overlay)]" onMouseDown={onClose} />
       <aside
         aria-label="任务详情"
-        onPaste={handleDrawerPaste}
+        onPaste={(e) => {
+          if (e.clipboardData.files.length) {
+            e.preventDefault();
+            addFiles(e.clipboardData.files);
+          }
+        }}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer.files.length) {
+            e.preventDefault();
+            addFiles(e.dataTransfer.files);
+          }
+        }}
         data-expanded={expanded}
         className="item-detail animate-drawer-in"
       >
@@ -774,7 +723,8 @@ function TaskDetail({
                 {!properties && item.status !== 'cue' && (
                   <StatusBadge compact status={item.status} chinese />
                 )}
-                <span title={formatDateTime(item.created_at)}>
+                <span className="inline-flex items-center gap-1.5" title={formatDateTime(item.created_at)}>
+                  {item.creator && <ActorAvatar actor={item.creator} />}
                   {item.creator?.name ?? actorMap.get(item.creator_id)?.name ?? '成员'} 创建
                 </span>
                 <span title={formatDateTime(item.updated_at)}>
@@ -836,7 +786,9 @@ function TaskDetail({
                     <span className="w-12 shrink-0 text-[12px] text-[var(--text-muted)]">截止</span>
                     <div className="flex-1 min-w-0 flex items-center gap-1">
                       <label
+                        data-empty={!dateInputVal}
                         className={cn(
+                          'detail-date',
                           'flex-1 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] transition-colors cursor-pointer hover:bg-[var(--bg-hover)]',
                           dateInputVal ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
                         )}
@@ -928,10 +880,10 @@ function TaskDetail({
                 {/* 标签行 */}
                 <div className="flex items-start gap-2 pt-1">
                   <span className="w-12 shrink-0 text-[12px] pt-1 text-[var(--text-muted)]">标签</span>
-                  <div className="flex-1 flex items-center flex-wrap gap-1.5">
+                  <div className="flex-1 min-w-0 flex items-center flex-wrap gap-1.5">
                     {item.tags.map((t) => (
-                      <Badge key={t} variant="secondary" className="gap-1 py-0.5 px-2 text-xs">
-                        <span>{t}</span>
+                      <Badge key={t} variant="tag" data-tone={identityTone(t)} className="max-w-full">
+                        <span className="truncate" title={t}>{t}</span>
                         <button
                           type="button"
                           onClick={() => void patchItem({ tags_remove: [t] })}
@@ -1020,6 +972,7 @@ function TaskDetail({
                     {!editingProgress && (
                       <button
                         type="button"
+                        title="编辑进展" data-edit-trigger=""
                         onClick={() => {
                           setProgressDraft(item.snapshot.progress ?? '');
                           baseProgress.current = item.snapshot.progress;
@@ -1027,8 +980,8 @@ function TaskDetail({
                         }}
                         className="inline-flex items-center gap-1 text-xs cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
                       >
-                        <Pencil size={11} />
-                        <span>编辑</span>
+                        <Pencil size={13} aria-hidden />
+                        <span className="sr-only">编辑进展</span>
                       </button>
                     )}
                   </div>{' '}
@@ -1081,7 +1034,6 @@ function TaskDetail({
                     <MarkdownEditor
                       members={members}
                       disabled={saving}
-                      rows={2}
                       autoFocus
                       value={progressDraft}
                       compact
@@ -1090,8 +1042,7 @@ function TaskDetail({
                         if (!saving) void patchItem({ progress: progressDraft.trim() || null });
                       }}
                       onChange={setProgressDraft}
-                      placeholder="用一句话记录当前最新进度、PR 状态或待确认事项…"
-                      className="resize-none"
+                      placeholder="添加进展…"
                     />
                     <div className="flex items-center justify-end gap-2">
                       <Button variant="ghost" size="sm" onClick={() => setEditingProgress(false)}>
@@ -1117,8 +1068,8 @@ function TaskDetail({
                     className={cn(
                       'relative rounded-md px-3 py-2 text-[13px] leading-relaxed cursor-text transition-colors overflow-hidden border',
                       item.status === 'cue'
-                        ? 'bg-[var(--cue-bg)] border-[var(--cue-border)]'
-                        : 'bg-[var(--surface-shell)] border-transparent',
+                        ? 'bg-[var(--cue-bg)] border-transparent'
+                        : 'border-transparent hover:bg-[var(--surface-shell)]',
                       item.snapshot.progress
                         ? 'text-[var(--text-primary)]'
                         : 'text-[var(--text-muted)]',
@@ -1157,7 +1108,6 @@ function TaskDetail({
                   <MarkdownEditor
                     members={members}
                     disabled={saving}
-                    rows={2}
                     required
                     value={cueProgress}
                     compact
@@ -1167,7 +1117,6 @@ function TaskDetail({
                     onChange={setCueProgress}
                     aria-label="请求说明"
                     placeholder="写明待验收成果、PR 摘要或需要决定的问题…"
-                    className="resize-none"
                   />
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs text-[var(--text-secondary)]">发送给</span>
@@ -1193,21 +1142,41 @@ function TaskDetail({
               {/* 4. 目标与说明（body - Markdown） */}
               <section>
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-[13px] font-medium text-[var(--text-secondary)]">目标与说明</h3>
-                  {!editingBody && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBodyDraft(item.snapshot.body);
-                        baseBody.current = item.snapshot.body;
-                        setEditingBody(true);
+                  <h3 className="text-[13px] font-medium text-[var(--text-secondary)]">说明</h3>
+                  <div className="flex items-center gap-1">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      hidden
+                      onChange={(e) => {
+                        if (e.target.files) addFiles(e.target.files);
+                        e.target.value = '';
                       }}
-                      className="inline-flex items-center gap-1 text-xs cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="添加附件"
+                      title="插入文件，也可粘贴或拖入"
+                      disabled={saving}
+                      onClick={() => fileInputRef.current?.click()}
                     >
-                      <Pencil size={11} />
-                      <span>编辑</span>
-                    </button>
-                  )}
+                      <AttachmentIcon size={14} />
+                    </Button>
+                    {!editingBody && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        title="编辑说明"
+                        aria-label="编辑说明"
+                        data-edit-trigger=""
+                        onClick={editBody}
+                      >
+                        <Pencil size={13} />
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
                 {editingBody ? (
@@ -1215,54 +1184,53 @@ function TaskDetail({
                     <MarkdownEditor
                       members={members}
                       disabled={saving}
-                      rows={7}
                       autoFocus
+                      ref={files.editor}
                       value={bodyDraft}
                       aria-label="任务说明"
                       onChange={setBodyDraft}
-                      onKeyDown={(e) => {
-                        if (
-                          (e.metaKey || e.ctrlKey) &&
-                          e.key === 'Enter' &&
-                          !e.nativeEvent.isComposing
-                        ) {
-                          e.preventDefault();
-                          if (saving) return;
-                          void patchItem({ body: bodyDraft });
-                        }
+                      onSave={() => {
+                        if (!saving) void patchItem({ body: bodyDraft });
                       }}
-                      placeholder="支持简洁 Markdown：标题、列表、代码块、链接…"
-                      className="font-seq resize-y"
+                      placeholder="添加任务说明…"
                     />
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-[var(--text-muted)]">Ctrl / ⌘ + Enter 保存</span>
-                      <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => setEditingBody(false)}>
-                          取消
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            void patchItem({ body: bodyDraft });
-                          }}
-                        >
-                          保存说明
-                        </Button>
-                      </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => {
+                          files.clear();
+                          setEditingBody(false);
+                        }}
+                      >
+                        取消
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={saving}
+                        title="Ctrl / ⌘ + Enter 保存"
+                        onClick={() => {
+                          void patchItem({ body: bodyDraft });
+                        }}
+                      >
+                        保存说明
+                      </Button>
                     </div>
                   </div>
                 ) : (
                   <div
-                    onDoubleClick={(e) => {
+                    onClick={(e) => {
+                      if (!window.getSelection()?.isCollapsed) return;
                       if (e.target instanceof Element && e.target.closest('button,a')) return;
-                      setBodyDraft(item.snapshot.body);
-                      baseBody.current = item.snapshot.body;
-                      setEditingBody(true);
+                      editBody();
                     }}
                     className="detail-description"
                   >
                     <MarkdownView
-                      content={item.snapshot.body}
+                      content={description}
+                      attachments={attachments}
+                      onPreview={setLightboxId}
                       emptyText="添加任务说明…"
                       disabled={saving}
                       onChange={(body) => void patchItem({ body })}
@@ -1277,7 +1245,6 @@ function TaskDetail({
                     ['children', '子任务', ListTree, null],
                     ['notes', '要点', ListChecks, item.snapshot.notes.length],
                     ['links', '链接', Link2, item.snapshot.links.length],
-                    ['attachments', '附件', AttachmentIcon, attachments.length],
                     ['git', 'Git', GitBranch, externalLinks.length],
                   ] as const
                 ).map(([id, name, Icon, count]) => (
@@ -1353,7 +1320,6 @@ function TaskDetail({
                         compact
                         members={members}
                         disabled={saving}
-                        rows={2}
                         aria-label="新要点"
                         onSave={() => {
                           if (!saving && noteInput.trim())
@@ -1362,7 +1328,6 @@ function TaskDetail({
                         value={noteInput}
                         onChange={setNoteInput}
                         placeholder="添加约束或验收标准…"
-                        className="flex-1 text-[12px]"
                       />
                       {noteInput.trim() && (
                         <Button type="submit" size="sm">
@@ -1483,134 +1448,9 @@ function TaskDetail({
                   )}
                 </section>
               </div>
-              <div hidden={section !== 'attachments'}>
-                {' '}
-                {/* 7. 附件画廊 */}
-                <section>
-                  <div className="flex items-center justify-between mb-2">
-                    <h3 className="text-[13px] font-medium flex items-center gap-1.5 text-[var(--text-secondary)]">
-                      <AttachmentIcon size={12} />
-                      <span>附件</span>
-                      {attachments.length > 0 && (
-                        <span className="font-seq text-[var(--text-muted)]">{attachments.length}</span>
-                      )}
-                    </h3>
-                    <div>
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        multiple
-                        className="hidden"
-                        onChange={(e) => {
-                          const files = Array.from(e.target.files ?? []);
-                          if (files.length > 0) void handleUploadAttachments(files);
-                          e.target.value = '';
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={uploadingAtt}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 text-xs cursor-pointer disabled:opacity-50 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
-                      >
-                        <Upload size={11} />
-                        <span>{uploadingAtt ? '上传中…' : '上传 / 贴图'}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDragOverAtt(true);
-                    }}
-                    onDragLeave={() => setDragOverAtt(false)}
-                    onDrop={handleDropFiles}
-                    className={cn(
-                      'rounded-xl p-2.5 transition-colors border',
-                      dragOverAtt
-                        ? 'bg-[var(--doing-bg)] border-dashed border-[var(--doing-color)]'
-                        : 'bg-[var(--surface-workspace)] border-[var(--border-subtle)]',
-                    )}
-                  >
-                    {attachments.length === 0 ? (
-                      <div className="py-4 text-center text-[12px] text-[var(--text-muted)]">
-                        拖拽文件到此处，或聚焦抽屉按 <span className="font-seq">Ctrl / ⌘ + V</span>{' '}
-                        粘贴截图
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                        {attachments.map((att) => {
-                          const isImg = isImageMime(att.mime_type);
-                          const isVid = isVideoMime(att.mime_type);
-                          return (
-                            <div
-                              key={att.id}
-                              className="cuedo-card group relative rounded-lg overflow-hidden cursor-pointer"
-                              onClick={() => setLightboxId(att.id)}
-                            >
-                              <div className="aspect-[4/3] w-full flex items-center justify-center overflow-hidden bg-black/5">
-                                {isImg ? (
-                                  <img
-                                    src={att.url}
-                                    alt={att.caption ?? att.filename}
-                                    className="w-full h-full object-cover transition-transform group-hover:scale-[1.03]"
-                                  />
-                                ) : isVid ? (
-                                  <div className="w-full h-full flex flex-col items-center justify-center bg-[var(--bg-subtle)] text-[var(--text-secondary)] gap-1">
-                                    <span className="size-8 rounded-full bg-[var(--surface-card)] flex items-center justify-center">
-                                      <Play size={14} className="fill-current ml-0.5" />
-                                    </span>
-                                    <span className="text-xs text-[var(--text-secondary)]">
-                                      播放视频
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <div className="flex flex-col items-center gap-1 text-center px-2">
-                                    <FileIcon size={18} className="text-[var(--text-muted)]" />
-                                    <span className="text-[10px] font-seq text-[var(--text-muted)]">
-                                      {formatBytes(att.size_bytes)}
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="px-2 py-1.5">
-                                <div className="text-xs font-medium truncate text-[var(--text-primary)]">
-                                  {att.filename}
-                                </div>
-                                {att.caption && (
-                                  <div
-                                    title={att.caption}
-                                    className="text-[10px] truncate mt-0.5 text-[var(--text-muted)]"
-                                  >
-                                    {att.caption}
-                                  </div>
-                                )}
-                              </div>
-
-                              <button
-                                type="button"
-                                title="删除附件"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleDeleteAttachment(att);
-                                }}
-                                className="absolute top-1.5 right-1.5 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 rounded-md p-1 bg-[var(--surface-card)] text-[var(--danger-color)] transition-opacity cursor-pointer"
-                              >
-                                <Trash2 size={11} />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </section>
-              </div>
               <div hidden={section !== 'git'}>
                 {' '}
-                {/* 8. Git Issue 双向同步 */}
+                {/* 7. Git Issue 双向同步 */}
                 <section className="rounded-xl p-4 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
                   <div className="flex items-center justify-between mb-2">
                     <h3 className="text-[13px] font-medium flex items-center gap-1.5 text-[var(--text-secondary)]">
@@ -1748,10 +1588,8 @@ function TaskDetail({
                 spaceKey={spaceKey}
                 seq={seq}
                 version={item.version}
-                refreshToken={refreshToken + activityRevision}
+                refreshToken={refreshToken}
                 actors={actorMap}
-                busy={undoBusy || saving}
-                onRestore={handleUndo}
               />
             </div>
           </div>

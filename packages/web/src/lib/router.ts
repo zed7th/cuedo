@@ -1,9 +1,11 @@
+import { CLI_AUTHORIZE_PATH } from '@cuedo/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 /** 前端路由状态解析结果 */
 export type AppRoute =
   | { page: 'cue' }
   | { page: 'space'; slug: string }
+  | { page: 'cli' }
   | { page: 'setup' }
   | { page: 'login' }
   | { page: 'invite'; token: string };
@@ -12,6 +14,7 @@ export type AppRoute =
 export function parseRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
 
+  if (clean === CLI_AUTHORIZE_PATH) return { page: 'cli' };
   if (clean === '/setup') {
     return { page: 'setup' };
   }

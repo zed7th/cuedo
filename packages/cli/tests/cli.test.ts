@@ -12,7 +12,6 @@ import type {
   ItemEvent,
   ItemWithRelations,
   SpaceSummary,
-  UndoResponse,
 } from '@cuedo/shared';
 import { maskToken, resolveConfig } from '../src/config.ts';
 import { formatPriorityBadge, setFormatEnv } from '../src/format.ts';
@@ -232,7 +231,6 @@ function createInitialState(): MockState {
     diff: {
       'snapshot.notes': { from: [], to: ['无需兼容旧版 JWT Token'] },
     },
-    prev_state: null,
     created_at: NOW_ISO,
   };
 
@@ -612,21 +610,6 @@ beforeAll(() => {
         }
       }
 
-      // POST /api/v1/spaces/:space/undo
-      const undoMatch = /^\/api\/v1\/spaces\/([^/]+)\/undo$/.exec(pathname);
-      if (req.method === 'POST' && undoMatch?.[1]) {
-        const space = decodeURIComponent(undoMatch[1]);
-        const item = (state.itemsBySpace.get(space) ?? [])[0]!;
-        const body = (await req.json()) as Record<string, unknown>;
-        item.version += 1;
-        const resp: UndoResponse = {
-          reverted_event_id: typeof body.event_id === 'string' ? body.event_id : 'ev_prev_1',
-          new_event_id: 'ev_reverted_99',
-          item,
-        };
-        return Response.json(resp);
-      }
-
       // POST /api/v1/spaces/:space/command
       const cmdMatch = /^\/api\/v1\/spaces\/([^/]+)\/command$/.exec(pathname);
       if (req.method === 'POST' && cmdMatch?.[1]) {
@@ -655,7 +638,6 @@ beforeAll(() => {
                 status: 'done',
               },
             },
-            undoable_event_ids: [],
           };
           return Response.json(clarResp);
         }
@@ -673,7 +655,6 @@ beforeAll(() => {
               diff: { status: { from: 'todo', to: 'doing' } },
             },
           ],
-          undoable_event_ids: ['ev_cmd_1'],
         };
         return Response.json(resp);
       }
@@ -792,7 +773,7 @@ describe('核心 CLI 命令与 --json 输出', () => {
     expect(getJson.attachments).toHaveLength(1);
   });
 
-  test('create / update / cue-task / done / undo 确定性写操作与 CAS 版本流转', async () => {
+  test('create / update / cue-task / done 确定性写操作与 CAS 版本流转', async () => {
     const createRes = await execCli([
       'create',
       '编写 CLI 单元测试',
@@ -861,11 +842,13 @@ describe('核心 CLI 命令与 --json 输出', () => {
     const doneRes = await execCli(['done', '3', '--version', '3', '--progress', '验收通过', '--json']);
     expect(doneRes.code).toBe(0);
     expect(JSON.parse(doneRes.stdout).item.status).toBe('done');
+  });
 
-    // undo 一键撤销
-    const undoRes = await execCli(['undo', '1', '--event-id', 'ev_test_9', '--json']);
-    expect(undoRes.code).toBe(0);
-    expect(JSON.parse(undoRes.stdout).reverted_event_id).toBe('ev_test_9');
+  test('已移除的命令不会触发自然语言建单', async () => {
+    expect((await execCli(['--help'])).stdout).not.toContain('undo');
+    const result = await execCli(['undo', '1', '--json']);
+    expect(result.code).not.toBe(0);
+    expect(state.lastCommandBody).toBeNull();
   });
 
   test('ls --parent 只列出指定父任务的直接子任务', async () => {
@@ -1136,6 +1119,7 @@ describe('cuedo mcp serve 本地 stdio MCP 代理端到端验证', () => {
         arguments: {
           space: 'inbox',
           title: 'MCP 新建高优任务',
+          parent_seq: 1,
           priority: 'high',
           assignee: '@cc',
         },
@@ -1145,6 +1129,18 @@ describe('cuedo mcp serve 本地 stdio MCP 代理端到端验证', () => {
       ) as { item: ItemWithRelations };
       expect(createdPayload.item.seq).toBe(3);
       expect(createdPayload.item.priority).toBe('high');
+
+      const children = await mcpClient.callTool({
+        name: 'list_tasks',
+        arguments: { space: 'inbox', parent_seq: 1 },
+      });
+      const childText = (children.content as Array<{ text: string }>)[0]!.text;
+      expect(JSON.parse(childText).items.map((item: { seq: number }) => item.seq)).toEqual([3]);
+      const ambiguous = await mcpClient.callTool({
+        name: 'list_tasks',
+        arguments: { parent_seq: 1 },
+      });
+      expect(ambiguous.isError).toBe(true);
 
       // 跨空间 list_tasks 应按 urgent (inbox#1) -> high (inbox#3) -> normal (inbox#2) -> low (ops#1) 排序
       const listSorted = await mcpClient.callTool({

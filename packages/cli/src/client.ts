@@ -1,7 +1,10 @@
 // CueDo HTTP API 极薄客户端封装（支持全部 CLI 命令与 MCP stdio 代理复用）
 import { basename } from 'node:path';
 import {
+  CUEDO_VERSION,
   ApiErrorResponseSchema,
+  CliLoginStartSchema,
+  CliPollResponseSchema,
   VersionConflictDetailsSchema,
   type ApiErrorCode,
   type Attachment,
@@ -18,13 +21,13 @@ import {
   type ItemWithRelations,
   type ListItemsQuery,
   type SpaceSummary,
-  type UndoRequest,
-  type UndoResponse,
+  TaskContextResponseSchema,
+  type TaskContextQuery,
   type UpdateItemRequest,
   type VersionConflictDetails,
 } from '@cuedo/shared';
 
-export const CLI_VERSION = '0.1.0';
+export const CLI_VERSION = CUEDO_VERSION;
 
 /** CueDo 服务端返回的非 2xx 结构化 API 异常 */
 export class CueDoApiError extends Error {
@@ -109,7 +112,7 @@ export class CueDoClient {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  /** 发送带鉴权的 JSON 请求并解析响应 */
+  /** 登录前的设备请求不附带现有凭据。 */
   private async requestJson<T>(
     method: string,
     path: string,
@@ -118,7 +121,7 @@ export class CueDoClient {
     const url = `${this.baseUrl}${path}`;
     const headers: Record<string, string> = {
       Accept: 'application/json',
-      Authorization: `Bearer ${this.token}`,
+      ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
       'User-Agent': `cuedo-cli/${CLI_VERSION}`,
     };
     let payload: string | undefined;
@@ -133,6 +136,9 @@ export class CueDoClient {
         method,
         headers,
         body: payload,
+        ...(path.startsWith('/api/v1/auth/cli/')
+          ? { redirect: 'error', signal: AbortSignal.timeout(15000) }
+          : {}),
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -140,6 +146,18 @@ export class CueDoClient {
     }
 
     return this.handleJsonResponse<T>(response);
+  }
+
+  async startLogin() {
+    return CliLoginStartSchema.parse(await this.requestJson('POST', '/api/v1/auth/cli/start', {}));
+  }
+
+  async pollLogin(device_code: string) {
+    return CliPollResponseSchema.parse(await this.requestJson('POST', '/api/v1/auth/cli/poll', { device_code }));
+  }
+
+  async logout() {
+    await this.requestJson('POST', '/api/v1/auth/cli/logout', {});
   }
 
   /** 统一解析 JSON 响应与 API 错误 */
@@ -223,6 +241,12 @@ export class CueDoClient {
     throw new Error(
       `当前账号有多个可见空间，请通过 -s <slug> 指定，或运行 \`cuedo config set --space <slug>\` 设置默认空间：\n${choices}`,
     );
+  }
+
+  /** 读取个人工作队列，分组总数不受分页影响。 */
+  async getTaskContext(space: string, query: TaskContextQuery) {
+    const path = `/api/v1/spaces/${encodeURIComponent(space)}/context?limit=${query.limit}&offset=${query.offset}`;
+    return TaskContextResponseSchema.parse(await this.requestJson('GET', path));
   }
 
   /** 列出空间内的任务 */
@@ -320,12 +344,6 @@ export class CueDoClient {
       return { item: res.item, event_id: res.event_id ?? '' };
     }
     return { item: res, event_id: '' };
-  }
-
-  /** 一键撤销操作 */
-  async undo(space: string, payload: UndoRequest = {}): Promise<UndoResponse> {
-    const path = `/api/v1/spaces/${encodeURIComponent(space)}/undo`;
-    return this.requestJson<UndoResponse>('POST', path, payload);
   }
 
   /** 无状态自然语言指令入口 */

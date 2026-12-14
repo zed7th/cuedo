@@ -3,6 +3,7 @@
 @import './tasks.css' layer(components);
 @import './compose.css' layer(compose);
 @import './settings.css' layer(settings);
+@import './desktop.css' layer(desktop);
 @source not "../../design";
 
 @layer base {
@@ -195,7 +196,7 @@
   /* 工作区的白色卡片 */
   .cuedo-card {
     background-color: var(--surface-card);
-    border: 1px solid var(--border-default);
+    border: 1px solid transparent;
     box-shadow: var(--shadow-card);
     transition:
       box-shadow 0.15s ease,
@@ -439,8 +440,7 @@
   .project-views {
     grid-area: views;
     justify-self: start;
-    border-left: 1px solid var(--border-default);
-    padding-left: 12px;
+    padding-left: 4px;
   }
   .project-filters {
     grid-area: filters;
@@ -449,8 +449,6 @@
   .project-actions {
     grid-area: actions;
     justify-self: end;
-    border-left: 1px solid var(--border-default);
-    padding-left: 8px;
   }
   .project-search {
     max-width: var(--content);
@@ -485,7 +483,6 @@
   }
   .task-list .task-group {
     background: var(--surface-shell);
-    border-block: 1px solid var(--border-subtle);
     min-height: var(--task-group-height);
   }
   .task-list .task-group:hover {
@@ -564,9 +561,6 @@
     .project-toolbar {
       gap: 6px;
     }
-    .project-toolbar .setting-long {
-      display: none;
-    }
   }
   @container (max-width: 740px) {
     .task-list .task-due {
@@ -595,9 +589,6 @@
     .task-list .task-parent {
       display: none;
     }
-    .space-header .setting-long {
-      display: none;
-    }
     .project-actions button {
       padding-inline: 7px;
     }
@@ -610,7 +601,7 @@
       padding-inline: 10px;
     }
     .project-views svg,
-    .project-actions button svg,
+    .project-actions button[aria-haspopup='dialog'] svg,
     .project-filters .tool-icon,
     .project-count {
       display: none;
@@ -658,9 +649,8 @@
       width: 60px;
     }
     .task-list .task-line :is(.task-status, .task-priority) button {
-      border: 0;
+      margin-left: -2px;
       padding-inline: 2px;
-      background: transparent;
       min-height: 32px;
     }
     .task-list .task-status button {
@@ -745,7 +735,7 @@
 /* 桌面打开详情后为工作区重新分配宽度，保留可点选的任务导航。 */
 @media (min-width: 1024px) {
   .workspace-main[data-detail='true'] {
-    margin-right: var(--detail-width);
+    margin-right: calc(var(--detail-width) + 8px);
   }
   @container (max-width: 560px) {
     .workspace-main[data-detail='true'] .project-toolbar {
@@ -764,13 +754,6 @@
     }
     .workspace-main[data-detail='true'] .task-grid :is(th, td, col):not(:first-child) {
       display: none;
-    }
-    .workspace-main[data-detail='true'] .grid-title::before {
-      content: attr(data-seq);
-      padding-right: 10px;
-      font-size: 12px;
-      color: var(--text-muted);
-      font-weight: 400;
     }
   }
   @container (max-width: 365px) {

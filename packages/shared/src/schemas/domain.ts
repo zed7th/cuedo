@@ -206,21 +206,6 @@ export const ItemSnapshotSchema = z.object({
 });
 export type ItemSnapshot = z.infer<typeof ItemSnapshotSchema>;
 
-/** 存入 events.prev_state 用于完整一键 Undo 的任务状态切片 */
-export const ItemUndoStateSchema = z.object({
-  title: z.string().min(1).max(MAX_TITLE_LENGTH),
-  status: ItemStatusSchema,
-  priority: ItemPrioritySchema,
-  tags: z.array(z.string()),
-  assignee_id: z.string().nullable(),
-  cue_to_id: z.string().nullable(),
-  parent_seq: z.number().int().positive().nullable(),
-  snapshot: ItemSnapshotSchema,
-  due_at: IsoDateTimeSchema.nullable(),
-  completed_at: IsoDateTimeSchema.nullable(),
-});
-export type ItemUndoState = z.infer<typeof ItemUndoStateSchema>;
-
 export const ItemSchema = z.object({
   id: z.string().min(1),
   space_id: z.string().min(1),
@@ -297,7 +282,6 @@ export const ItemEventSchema = z.object({
   type: EventTypeSchema,
   raw_input: z.string().nullable(),
   diff: EventDiffSchema,
-  prev_state: ItemUndoStateSchema.nullable(),
   created_at: IsoDateTimeSchema,
 });
 export type ItemEvent = z.infer<typeof ItemEventSchema>;

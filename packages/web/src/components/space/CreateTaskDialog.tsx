@@ -32,6 +32,7 @@ import { Input } from '../ui/input';
 import { CustomSelect } from '../ui/CustomSelect';
 import { PriorityIcon } from '../ui/PriorityBadge';
 import { StatusIcon } from '../ui/StatusBadge';
+import { useBodyFiles } from '../ui/bodyFiles';
 import { MarkdownEditor } from '../ui/MarkdownEditor';
 
 interface Props {
@@ -72,7 +73,7 @@ export function CreateTaskDialog({
   const [tags, setTags] = useState('');
   const [due, setDue] = useState('');
   const [parentSeq, setParentSeq] = useState(String(parent ?? ''));
-  const [files, setFiles] = useState<File[]>([]);
+  const files = useBodyFiles();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -80,7 +81,6 @@ export function CreateTaskDialog({
   const dirty =
     title ||
     body ||
-    files.length ||
     tags ||
     progress ||
     due ||
@@ -117,7 +117,7 @@ export function CreateTaskDialog({
     if (!saving && (!dirty || window.confirm('放弃尚未创建的任务？'))) onClose();
   }
   function addFiles(list: FileList) {
-    if (!saving) setFiles((current) => [...current, ...Array.from(list)]);
+    if (!saving) files.insert(list, body, setBody);
   }
   async function create() {
     if (saving || !title.trim()) return;
@@ -131,31 +131,31 @@ export function CreateTaskDialog({
     }
     if (
       parentSeq &&
-      (!/^\d+$/.test(parentSeq) || Number(parentSeq) < 1 || !Number.isSafeInteger(Number(parentSeq)))
+      (!/^\d+$/.test(parentSeq) ||
+        Number(parentSeq) < 1 ||
+        !Number.isSafeInteger(Number(parentSeq)))
     ) {
       setError('请输入有效的父任务编号');
       return;
     }
     setError('');
     setSaving(true);
-    const ids: string[] = [];
-    let submitted = false;
     try {
-      for (const file of files) ids.push((await client.uploadAttachment(slug, file)).id);
-      submitted = true;
-      const { item } = await client.createItem(slug, {
-        title: title.trim(),
-        body,
-        status,
-        priority,
-        tags: normalizeTags(labels),
-        assignee_id: assignee || null,
-        cue_to_id: status === 'cue' ? target || null : undefined,
-        progress: status === 'cue' ? progress.trim() || null : undefined,
-        parent_seq: parentSeq ? Number(parentSeq) : undefined,
-        due_at: dueAtEndOfDay(due),
-        attachment_ids: ids,
-      });
+      const { item } = await files.submit(client, slug, body, (body, ids) =>
+        client.createItem(slug, {
+          title: title.trim(),
+          body,
+          status,
+          priority,
+          tags: normalizeTags(labels),
+          assignee_id: assignee || null,
+          cue_to_id: status === 'cue' ? target || null : undefined,
+          progress: status === 'cue' ? progress.trim() || null : undefined,
+          parent_seq: parentSeq ? Number(parentSeq) : undefined,
+          due_at: dueAtEndOfDay(due),
+          attachment_ids: ids,
+        }),
+      );
       onCreated(slug, item, more);
       if (!more) {
         onClose();
@@ -163,15 +163,10 @@ export function CreateTaskDialog({
       }
       setTitle('');
       setBody('');
-      setFiles([]);
       setProgress('');
       setIteration((n) => n + 1);
       requestAnimationFrame(() => titleRef.current?.focus());
     } catch (err) {
-      // 网络中断时创建结果可能未知，避免误删已关联的附件。
-      if (!submitted || (err instanceof ApiClientError && err.status >= 400 && err.status < 500)) {
-        await Promise.allSettled(ids.map((id) => client.deleteAttachment(id)));
-      }
       setError(err instanceof ApiClientError ? err.message : '创建失败，请检查网络后重试');
     } finally {
       setSaving(false);
@@ -284,12 +279,12 @@ export function CreateTaskDialog({
               }}
             />
             <MarkdownEditor
+              ref={files.editor}
               members={members}
               value={body}
               onChange={setBody}
               aria-label="任务说明"
-              placeholder="添加说明，支持 Markdown，输入 @ 提及成员…"
-              rows={4}
+              placeholder="添加说明，@ 提及成员…"
               disabled={saving}
             />
             {status === 'cue' && (
@@ -309,32 +304,12 @@ export function CreateTaskDialog({
                 <MarkdownEditor
                   compact
                   members={members}
-                  rows={2}
                   value={progress}
                   onChange={setProgress}
                   aria-label="待确认事项"
                   placeholder="需要验收什么，或做出哪项决定？"
                   disabled={saving}
                 />
-              </div>
-            )}
-            {files.length > 0 && (
-              <div className="flex gap-2 flex-wrap pt-3">
-                {files.map((file, i) => (
-                  <Button
-                    key={i}
-                    variant="secondary"
-                    size="xs"
-                    disabled={saving}
-                    title={'移除 ' + file.name}
-                    className="max-w-full"
-                    onClick={() => setFiles(files.filter((_, n) => i !== n))}
-                  >
-                    <Paperclip size={13} />
-                    <span className="truncate">{file.name}</span>
-                    <X size={13} />
-                  </Button>
-                ))}
               </div>
             )}
           </div>

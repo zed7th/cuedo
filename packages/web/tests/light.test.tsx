@@ -8,10 +8,9 @@ import {
   matchesActivity,
   describeValue,
 } from '../src/components/drawer/ItemActivity';
-import { TaskTableView, sortRows } from '../src/components/space/TaskTableView';
+import { TaskTableView, sortRows, useTableColumns } from '../src/components/space/TaskTableView';
 import {
   ItemEventSchema,
-  ItemUndoStateSchema,
   ItemWithRelationsSchema,
   SpaceSummarySchema,
 } from '@cuedo/shared';
@@ -24,7 +23,7 @@ import { MarkdownEditor, mentionAt } from '../src/components/ui/MarkdownEditor';
 import { GlobalCueView } from '../src/components/cue/GlobalCueView';
 import { KanbanBoardView } from '../src/components/space/KanbanBoardView';
 import { SpaceHeader, EMPTY_FILTERS } from '../src/components/space/SpaceHeader';
-import { TodoListView } from '../src/components/space/TodoListView';
+import { ListSortMenu, TodoListView } from '../src/components/space/TodoListView';
 import { TooltipProvider } from '../src/components/ui/tooltip';
 
 const timestamp = '2026-12-13T00:00:00Z';
@@ -127,8 +126,11 @@ describe('CueDo Light 页面渲染', () => {
     for (const groupBy of ['none', 'status', 'priority', 'assignee'] as const) {
       const html = renderToStaticMarkup(
         <TooltipProvider>
+          <ListSortMenu sortField="priority" sortDir="asc" handleToggleSort={noop} />
           <TodoListView
             {...common}
+            listSort={{ sortField: 'priority', sortDir: 'asc', handleToggleSort: noop }}
+            onQuickCreateInGroup={noop}
             groupBy={groupBy}
             loading={false}
             onChangeStatus={save}
@@ -140,7 +142,13 @@ describe('CueDo Light 页面渲染', () => {
       expect(html).toContain('>Cue</span>');
       expect(html).not.toContain('#前端');
       expect(html).not.toContain(`#${item.seq}`);
-      if (groupBy === 'status') expect(html).toContain('>Cue · 待验收或决策</span>');
+      expect(html).toContain('列表排序，当前按优先级升序');
+      if (groupBy === 'status') {
+        expect(html).toContain('>Cue · 待验收或决策</span>');
+        expect(html).toContain('在Cue分组新建任务');
+      } else {
+        expect(html).not.toContain('在Cue分组新建任务');
+      }
       for (const text of [
         item.title,
         '通过',
@@ -154,7 +162,29 @@ describe('CueDo Light 页面渲染', () => {
       }
     }
   });
-  test('空间入口、看板、全局验收与 Markdown 编辑', () => {
+  test('看板卡片提供行内优先级和负责人快选，状态由列头表示', () => {
+    const html = renderToStaticMarkup(
+      <TooltipProvider>
+        <KanbanBoardView
+          {...common}
+          onMoveStatus={save}
+          onChangePriority={save}
+          onChangeAssignee={save}
+          onQuickCreateInColumn={noop}
+        />
+      </TooltipProvider>,
+    );
+    expect(html).toContain('修改优先级，当前：P1 高');
+    expect(html).toContain('指派负责人');
+    expect(html).not.toContain('切换状态，当前');
+    expect(html).toContain('拖动卡片');
+    expect(html).toContain('已完成');
+    expect(html).toContain(item.title);
+    expect(html).toContain('在 Cue · 待验收或决策 中快速新建');
+    expect(html).toContain('等待验收');
+    expect(html).toContain('前端');
+  });
+  test('空间入口、全局验收与 Markdown 编辑', () => {
     const html = renderToStaticMarkup(
       <TooltipProvider>
         <SpaceHeader
@@ -172,7 +202,6 @@ describe('CueDo Light 页面渲染', () => {
           onChangeFilters={noop}
           onOpenSpaceSettings={noop}
         />
-        <KanbanBoardView {...common} onMoveStatus={save} onQuickCreateInColumn={noop} />
         <MarkdownEditor members={[]} value="普通文本" onChange={noop} />
         <GlobalCueView
           onCreateTask={noop}
@@ -197,26 +226,25 @@ describe('CueDo Light 页面渲染', () => {
       '新建任务',
       '按状态分组',
       '我的任务',
+      '切换空间导航',
       '我负责的待办',
       '开始处理',
       'P1 高',
       '验收通过',
       '退回待办',
-      '拖动卡片',
       '空间设置',
       '表格',
       '待办',
       '进行中',
       'Cue · 待我验收或决策',
-      '在 Cue · 待验收或决策 中快速新建',
-      '已完成',
       '提及成员',
-      '预览',
       '退回',
     ]) {
       expect(html).toContain(text);
     }
-    expect(html.split(item.title)).toHaveLength(3);
+    expect(html).not.toContain('继续编辑');
+    expect(html).not.toContain('>预览<');
+    expect(html.split(item.title)).toHaveLength(2);
   });
 });
 
@@ -246,6 +274,8 @@ describe('表格与活动历史', () => {
       expect(html).toContain(text);
     }
     expect(html).not.toContain('按截止日期排序');
+    expect(html).not.toContain('按编号排序');
+    expect(html).not.toContain('按创建人排序');
   });
 
   test('排序保留原数组，无截止日期始终排在最后', () => {
@@ -268,6 +298,42 @@ describe('表格与活动历史', () => {
     owner_id: null,
   };
   const actors = new Map([[member.id, member]]);
+  test('默认表格将编号和任务放在首列，创建人紧跟负责人', () => {
+    function DefaultTable() {
+      const { columns } = useTableColumns('cuedo.test.table_columns');
+      return (
+        <TaskTableView
+          {...common}
+          columns={columns}
+          actorMap={actors}
+          onChangeStatus={save}
+          onChangePriority={save}
+          onChangeAssignee={save}
+        />
+      );
+    }
+    const html = renderToStaticMarkup(
+      <TooltipProvider>
+        <DefaultTable />
+      </TooltipProvider>,
+    );
+    const headers = html
+      .split('<th ')
+      .slice(1)
+      .map((s) => s.split('</th>')[0]);
+    expect(headers[0]).toContain('按编号排序');
+    expect(headers[0]).toContain('按任务排序');
+    expect(headers[3]).toContain('按负责人排序');
+    expect(headers[4]).toContain('按创建人排序');
+    const cells = html
+      .split('<td>')
+      .slice(1)
+      .map((s) => s.split('</td>')[0]);
+    expect(cells[0]).toContain(`>${item.seq}</span>`);
+    expect(cells[0]).toContain(item.title);
+    expect(cells[4]).toContain(member.name);
+  });
+
   const event = ItemEventSchema.parse({
     id: 'ev',
     space_id: space.id,
@@ -280,7 +346,6 @@ describe('表格与活动历史', () => {
     raw_input: null,
     created_at: timestamp,
     diff: { status: { from: 'doing', to: 'cue' }, cue_to_id: { from: null, to: member.id } },
-    prev_state: ItemUndoStateSchema.parse({ ...item, status: 'doing', cue_to_id: null }),
   });
 
   test('活动可按状态流转、Cue 和内容筛选，事件值显示用户可读名称', () => {
@@ -294,40 +359,84 @@ describe('表格与活动历史', () => {
     };
     expect(matchesActivity(updated, '内容更新')).toBe(true);
     expect(matchesActivity(updated, 'Cue')).toBe(false);
-    expect(matchesActivity({ ...updated, diff: { status: { from: 'cue', to: 'done' } } }, 'Cue')).toBe(
-      true,
-    );
+    expect(
+      matchesActivity({ ...updated, diff: { status: { from: 'cue', to: 'done' } } }, 'Cue'),
+    ).toBe(true);
     expect(describeValue('assignee_id', 'user', actors)).toBe('林夏');
     expect(describeValue('priority', 'high', actors)).toBe('P1 高');
     expect(describeValue('status', 'doing', actors)).toBe('进行中');
   });
 
-  test('活动历史直接显示操作者和版本，仅提供可恢复事件的操作', () => {
+  test('只读活动摘要按行展开版本、来源和变更内容', () => {
     const html = renderToStaticMarkup(
       <ActivityTimeline
         events={[
           event,
-          { ...event, id: 'first', type: 'item.created', item_version: 1, prev_state: null, diff: {} },
+          {
+            ...event,
+            id: 'first',
+            type: 'item.created',
+            item_version: 1,
+            diff: {},
+          },
         ]}
         actors={actors}
-        version={2}
-        busy={false}
         state="ready"
         onRetry={noop}
-        onRestore={save}
       />,
     );
     for (const text of [
       '活动历史',
-      '状态流转',
-      '内容更新',
+      '筛选活动，当前：全部',
+      '切换时间顺序，当前最新在前',
+      'v2 · 界面操作',
       '林夏',
       '发起 Cue',
       '创建任务',
-      '撤销最近修改',
     ])
       expect(html).toContain(text);
-    expect(html.split('恢复到此次修改前')).toHaveLength(2);
+    expect(html).not.toMatch(/撤销|恢复/);
+    expect(html.match(/<summary /g)).toHaveLength(2);
+    expect(html).not.toContain('查看详情');
+    expect(html).not.toContain('role="tablist"');
+  });
+
+  test('优先级和状态直接比较前后值，自己指派时不重复成员名', () => {
+    const html = renderToStaticMarkup(
+      <ActivityTimeline
+        events={[
+          {
+            ...event,
+            id: 'priority',
+            type: 'item.updated',
+            diff: { priority: { from: 'normal', to: 'low' } },
+          },
+          {
+            ...event,
+            id: 'assign',
+            type: 'item.assigned',
+            diff: { assignee_id: { from: null, to: member.id } },
+          },
+          {
+            ...event,
+            id: 'status',
+            type: 'item.status_changed',
+            diff: { status: { from: 'todo', to: 'doing' } },
+          },
+        ]}
+        actors={actors}
+        state="ready"
+        onRetry={noop}
+      />,
+    );
+    const summaries = Array.from(
+      html.matchAll(/<summary [^>]*>(.*?)<\/summary>/g),
+      (match) => match[1]!,
+    );
+    expect(summaries[0]).toContain('优先级 P2 中 → P3 低');
+    expect(summaries[1]).toContain('将任务指派给自己');
+    expect(summaries[2]).toContain('状态 待办 → 进行中');
+    for (const summary of summaries) expect(summary).not.toContain('界面操作');
   });
 });
 

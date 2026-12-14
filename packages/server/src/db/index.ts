@@ -1,3 +1,4 @@
+import { EVENT_SOURCES, EVENT_TYPES } from '@cuedo/shared';
 import type { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -139,6 +140,24 @@ function createDrizzleInstance(client: Database): AppDb {
   return db as unknown as AppDb;
 }
 
+const EVENT_COLUMNS = `
+  id TEXT PRIMARY KEY,
+  space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  item_seq INTEGER NOT NULL,
+  item_version INTEGER NOT NULL,
+  actor_id TEXT NOT NULL REFERENCES actors(id),
+  source TEXT NOT NULL CHECK (source IN ('${EVENT_SOURCES.join("', '")}')),
+  type TEXT NOT NULL CHECK (type IN ('${EVENT_TYPES.join("', '")}')),
+  raw_input TEXT,
+  diff TEXT NOT NULL,
+  created_at TEXT NOT NULL
+`;
+const EVENT_INDEXES = `
+CREATE INDEX IF NOT EXISTS idx_events_space_created ON events(space_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_events_item_ver ON events(item_id, item_version DESC);
+`;
+
 /** 幂等初始化全量表结构与索引的 DDL 语句 */
 const INIT_SQL = `
 CREATE TABLE IF NOT EXISTS actors (
@@ -222,25 +241,8 @@ CREATE INDEX IF NOT EXISTS idx_items_space_status ON items(space_id, status);
 CREATE INDEX IF NOT EXISTS idx_items_cue_lookup ON items(status, cue_to_id);
 CREATE INDEX IF NOT EXISTS idx_items_assignee_status ON items(assignee_id, status);
 
-CREATE TABLE IF NOT EXISTS events (
-  id TEXT PRIMARY KEY,
-  space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
-  item_seq INTEGER NOT NULL,
-  item_version INTEGER NOT NULL,
-  actor_id TEXT NOT NULL REFERENCES actors(id),
-  source TEXT NOT NULL CHECK (source IN ('web_chat', 'ui', 'mcp', 'cli', 'git_sync', 'api')),
-  type TEXT NOT NULL CHECK (type IN (
-    'item.created', 'item.updated', 'item.status_changed',
-    'item.cued', 'item.assigned', 'item.reverted', 'external.synced'
-  )),
-  raw_input TEXT,
-  diff TEXT NOT NULL,
-  prev_state TEXT,
-  created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_events_space_created ON events(space_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_events_item_ver ON events(item_id, item_version DESC);
+CREATE TABLE IF NOT EXISTS events (${EVENT_COLUMNS});
+${EVENT_INDEXES}
 
 CREATE TABLE IF NOT EXISTS attachments (
   id TEXT PRIMARY KEY,
@@ -439,6 +441,59 @@ function migrateItemsPriorityConstraint(sqlite: Database): void {
   }
 }
 
+/**
+ * 旧库只保留审计差异。重建表以同步 CHECK 约束，保留事件 ID 和投递记录的外键。
+ */
+function migrateEventHistory(sqlite: Database): void {
+  const legacy = sqlite.prepare("SELECT 1 FROM pragma_table_info('events') WHERE name='prev_state'");
+  if (!legacy.all().length) return;
+
+  // 避免删除旧表时级联清空 webhook_deliveries。
+  sqlite.exec('PRAGMA foreign_keys = OFF;');
+  try {
+    sqlite.transaction(() => {
+      // 其他进程可能已在当前连接等待写锁时完成升级。
+      if (!legacy.all().length) return;
+      sqlite.exec(`
+        CREATE TABLE events__audit (${EVENT_COLUMNS});
+        INSERT INTO events__audit (
+          id, space_id, item_id, item_seq, item_version, actor_id,
+          source, type, raw_input, diff, created_at
+        )
+        SELECT id, space_id, item_id, item_seq, item_version, actor_id, source,
+               CASE WHEN type = 'item.reverted' THEN 'item.updated' ELSE type END,
+               raw_input, diff, created_at
+        FROM events;
+
+        -- 旧投递不能以不同的事件类型重试。
+        UPDATE webhook_deliveries
+        SET status = 'failed', next_retry_at = NULL, error_message = '事件类型已停用'
+        WHERE status = 'pending' AND event_id IN (SELECT id FROM events WHERE type = 'item.reverted');
+
+        -- 只订阅旧事件的 Webhook 必须停用，避免扩大投递范围。
+        WITH subscriptions AS MATERIALIZED (
+          SELECT id, (SELECT json_group_array(value) FROM json_each(webhooks.events)
+                      WHERE value <> 'item.reverted') AS remaining
+          FROM webhooks WHERE json_valid(events) AND events LIKE '%item.reverted%'
+        )
+        UPDATE webhooks
+        SET enabled = CASE WHEN remaining = '[]' THEN 0 ELSE enabled END,
+            events = CASE WHEN remaining = '[]' THEN '["item.updated"]' ELSE remaining END
+        FROM subscriptions WHERE webhooks.id = subscriptions.id;
+
+        DROP TABLE events;
+        ALTER TABLE events__audit RENAME TO events;
+        ${EVENT_INDEXES}
+      `);
+      if (sqlite.prepare('PRAGMA foreign_key_check(webhook_deliveries)').all().length) {
+        throw new Error('迁移活动历史后 Webhook 投递记录的外键校验失败');
+      }
+    }).immediate();
+  } finally {
+    sqlite.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
 /** 只在旧库首次新增角色列时提升最早注册的人类账号，避免重启重置授权。 */
 function migrateInstanceAccess(sqlite: Database) {
   sqlite
@@ -520,6 +575,7 @@ export function createDatabase(dbPath: string): {
   migrateInstanceAccess(sqlite);
   // 历史库平滑升级（3 档优先级 CHECK 约束 -> 4 档）
   migrateItemsPriorityConstraint(sqlite);
+  migrateEventHistory(sqlite);
 
   const db = createDrizzleInstance(sqlite);
   return { sqlite, db };

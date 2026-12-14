@@ -272,8 +272,8 @@ export function formatItemDetail(
   return sections.join('\n\n');
 }
 
-/** 格式化自然语言命令响应（含执行回执、查询结果、澄清候选卡片与一键撤销提示） */
-export function formatCommandResponse(res: CommandResponse, spaceSlug: string): string {
+/** 格式化自然语言命令响应（含执行回执、查询结果与澄清候选卡片） */
+export function formatCommandResponse(res: CommandResponse): string {
   const lines: string[] = [];
 
   lines.push(`${ansi.green('●')} ${ansi.bold(res.reply)}`);
@@ -319,13 +319,6 @@ export function formatCommandResponse(res: CommandResponse, spaceSlug: string): 
     if (clar.allow_create_new) {
       lines.push(`  [${clar.candidates.length + 1}] ${ansi.green('+ 新建为独立任务')}`);
     }
-  }
-
-  // 展示一键撤销提示
-  if (res.undoable_event_ids.length > 0) {
-    const lastId = res.undoable_event_ids[res.undoable_event_ids.length - 1];
-    lines.push('');
-    lines.push(ansi.dim(`可撤销：cuedo undo -s ${spaceSlug} --event-id ${lastId}`));
   }
 
   return lines.join('\n');

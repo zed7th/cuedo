@@ -1,49 +1,95 @@
-/* 任务弹窗与详情复用的 Markdown 编辑区 */
+/* 输入时直接排版，工具栏按需出现。 */
 .md-editor {
+  --md-height: 72px;
   position: relative;
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--surface-card);
-  color: var(--text-secondary);
-}
-.md-editor:focus-within {
-  border-color: var(--ring-border);
-  box-shadow: 0 0 0 2px var(--ring-focus);
-}
-.md-editor textarea.md-input,
-.md-preview {
-  display: block;
-  width: 100%;
-  min-height: 86px;
-  max-height: 42vh;
-  padding: 10px 12px;
-  resize: vertical;
-  outline: none;
-  border: none;
-  box-shadow: none;
-  background: transparent;
-  font: inherit;
+  color: var(--text-primary);
   font-size: 14px;
-  line-height: 1.65;
-  overflow: auto;
+}
+.md-input {
+  min-height: var(--md-height);
   overflow-wrap: anywhere;
 }
-.md-compact textarea.md-input,
-.md-compact .md-preview {
-  min-height: 60px;
+.md-compact {
+  --md-height: 40px;
   font-size: 13px;
+}
+.md-editor .md-strong,
+.md-editor .md-table-head {
+  font-weight: 700;
+}
+.md-editor .md-em {
+  font-style: italic;
+}
+.md-editor .md-del {
+  text-decoration: line-through;
+}
+.md-editor :is(.md-h1, .md-h2, .md-h3, .md-h4, .md-h5, .md-h6) {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.md-editor .md-h1 { font-size: 1.3em; }
+.md-editor .md-h2 { font-size: 1.18em; }
+.md-editor .md-h3 { font-size: 1.08em; }
+.md-rendered {
+  max-width: 100%;
+  cursor: text;
+}
+.md-editor .md-link {
+  color: var(--accent-bg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.md-editor :is(.md-code, .md-pre) {
+  font: 0.93em/1.6 ui-monospace, monospace;
+  background: var(--bg-code);
+}
+.md-editor .md-code {
+  padding-inline: 4px;
+  border-radius: 4px;
+}
+.md-editor .md-quote {
+  border-left: 2px solid var(--border-strong);
+  text-indent: 8px;
+  color: var(--text-secondary);
+}
+.md-editor :is(.md-bullet, .md-delimiter) {
+  color: var(--text-muted);
+  padding-inline: 3px;
+}
+.md-editor .md-rule {
+  display: inline-block;
+  vertical-align: middle;
+  width: 98%;
+  border-top: 1px solid var(--border-default);
+}
+.md-editor .md-task-mark {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: -1px;
+  height: 14px;
+  width: 14px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
+.md-task-mark[aria-pressed='true'] {
+  background: var(--accent-bg);
+  border-color: var(--accent-bg);
+  color: var(--accent-fg);
 }
 .md-tools {
   display: flex;
   gap: 3px;
   align-items: center;
-  padding: 4px 8px 6px;
+  margin-top: 4px;
   color: var(--text-muted);
 }
-.md-tools button[aria-pressed='true'] {
-  color: var(--accent-bg);
+.md-editor:not(:focus-within) .md-tools {
+  visibility: hidden;
 }
 .md-editor .mention-menu {
   display: grid;
@@ -134,6 +180,9 @@ button.md-check[data-state='checked'] {
 }
 .item-comments .md-editor {
   margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-shell);
 }
 .item-comments .cuedo-markdown {
   margin-top: 4px;
@@ -189,23 +238,12 @@ button.md-check[data-state='checked'] {
   color: var(--border-strong);
 }
 .create-copy > .md-editor {
-  border: none;
-  box-shadow: none;
-  margin: 5px 0;
-}
-.create-copy > .md-editor :is(textarea.md-input, .md-preview) {
-  padding: 4px 0;
-  resize: none;
-  min-height: 116px;
-  field-sizing: content;
-}
-.create-copy > .md-editor .md-tools {
-  padding: 4px 0;
+  --md-height: 112px;
+  margin: 6px 0;
 }
 .create-cue {
   background: var(--cue-bg);
   color: var(--cue-color);
-  border: 1px solid var(--cue-border);
   border-radius: 8px;
   padding: 10px;
   margin-top: 10px;
@@ -244,8 +282,15 @@ button.md-check[data-state='checked'] {
   padding: 0 8px;
   gap: 5px;
   font-size: 12px;
-  border-color: var(--border-default);
+  border-color: transparent;
+  background: var(--surface-shell);
   box-shadow: none;
+}
+.create-fields :is(input, [data-slot='select-trigger']):hover {
+  background: var(--surface-hover);
+}
+.create-fields :is(input, [data-slot='select-trigger']):focus-visible {
+  border-color: var(--ring-border);
 }
 .create-fields > div > .relative > input {
   width: 90px;
@@ -318,8 +363,8 @@ button.md-check[data-state='checked'] {
   .create-dialog[data-expanded='true'] .create-fields [data-slot='select-trigger'] > svg:last-child {
     display: block;
   }
-  .create-dialog[data-expanded='true'] .create-copy > .md-editor :is(textarea.md-input, .md-preview) {
-    min-height: min(280px, 32vh);
+  .create-dialog[data-expanded='true'] .create-copy > .md-editor {
+    --md-height: min(280px, 32vh);
   }
 }
 @media (max-width: 819px) {
@@ -401,4 +446,40 @@ button.md-check[data-state='checked'] {
   .create-fields input[type='date'] {
     font-size: 11px;
   }
+}
+
+/* 说明中的截图按原比例排版，浅色图片也保留可见边界。 */
+.cuedo-markdown .body-image {
+  display: block;
+  max-width: 100%;
+  margin-block: 6px;
+  cursor: zoom-in;
+}
+.cuedo-markdown .body-image img,
+.md-rendered .cuedo-markdown img {
+  display: block;
+  width: auto;
+  max-height: min(300px, 35vh);
+  margin: 0;
+  background: var(--bg-subtle);
+  outline: 1px solid var(--border-subtle);
+  outline-offset: -1px;
+}
+.cuedo-markdown .body-image:hover img {
+  outline-color: var(--control-border);
+}
+.body-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+.body-file svg {
+  flex-shrink: 0;
+}
+.body-file:hover {
+  color: var(--accent-bg);
 }

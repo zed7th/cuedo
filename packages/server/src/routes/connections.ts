@@ -4,6 +4,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import * as oidc from 'openid-client';
 import { ulid } from 'ulid';
 import {
+  CLI_AUTHORIZE_PATH,
   DisconnectRequestSchema,
   FeishuPreferencesSchema,
   StartAuthorizationSchema,
@@ -58,6 +59,7 @@ function sessionActor(c: Context<AppEnv>) {
 }
 
 function returnPath(candidate?: string) {
+  if (candidate === CLI_AUTHORIZE_PATH) return candidate;
   if (candidate && /^\/invite\/[a-z0-9_-]+$/i.test(candidate)) return candidate;
   if (candidate && /^\/spaces\/[a-z0-9_-]+(?:\?item=[1-9]\d*)?$/i.test(candidate)) return candidate;
   return '/cue';

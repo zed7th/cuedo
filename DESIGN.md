@@ -14,18 +14,18 @@
 ## 2. 核心设计哲学
 
 ### 2.1 对话即任务，彻底消灭表单（Chat-first, Zero-Form）
-- 底部常驻无状态万能输入框，支持自然语言与 `Cmd+V` 贴图多模态输入，一句话完成建单、补充要求、改状态、查询或撤销。
-- 瞬态回执自带紧凑 Diff 与 `[撤销]` 按钮；指代模糊时返回无状态候选点选卡片，单次查询以轻量浮卡呈现，绝不沉淀冗长聊天流。
+- 底部常驻无状态万能输入框，支持自然语言与 `Cmd+V` 贴图多模态输入，一句话完成建单、补充要求、改状态或查询。
+- 瞬态回执展示紧凑 Diff。指代模糊时返回无状态候选点选卡片，单次查询以轻量浮卡呈现，绝不沉淀冗长聊天流。
 
 ### 2.2 一发即走，活快照优先（Stateless Input + Living Snapshot）
 - **不做多轮聊天上下文与评论水楼**：每次输入都是无状态意图投递。
 - **活快照（Living Snapshot）是唯一真相**：每条任务只维护干净的 `body`、`notes[]`、`progress`、`links[]`、`attachment_ids[]`。人类扫一眼明白现状，外部 Agent 拉取零噪音，杜绝 Context Rot。
-- **审计流水默认折叠**：底层 `events` 表只追加记录变更 Diff 与 `prev_state`，专门服务于一键 Undo、问题回溯与标准 Webhook 事件推送，绝不塞进决策模型或 Agent 上下文。
+- **审计流水默认折叠**：`events` 表只追加变更元数据和字段差异，用于活动查询、版本冲突对比与 Webhook 推送，绝不塞进决策模型或 Agent 上下文。
 
 ### 2.3 N 个平等空间 + 全局 `⚡ Cue 我的` 收口
 - **不硬分个人/团队类型**：左侧类 IM 频道列表自由创建 N 个平等 `Space`；仅 1 名成员天然私密，邀请人类或 Agent 加入即成共享空间；角色仅 `owner` / `member`。
 - **顶部唯一全局收口**：`⚡ Cue 我的` 跨所有可见 Space 汇总需要我过目/验收的 `cue` 任务与我的 `doing` 任务，无需逐个空间翻找。
-- **极简视图**：每个 Space 内默认为极简 Todo List，一键切换 **4 列 Nano 看板（`todo` | `doing` | `cue` | `done`）**，另设隐藏归档态 `canceled` 防止物理删除导致 Undo 与 Git Issue 同步断链。
+- **极简视图**：每个 Space 内默认为极简 Todo List，一键切换 **4 列 Nano 看板（`todo` | `doing` | `cue` | `done`）**，另设隐藏归档态 `canceled` 保留任务与 Git Issue 的同步关系。
 
 ### 2.4 `cue` 状态与人机同构协作
 - **人机同构（Actor-agnostic）**：人类与外部 Agent（Claude Code、Antigravity、Codex、OpenClaw 等）在底层均为 `Actor`，拥有独立的 `handle` 与空间白名单隔离的 API Token。
@@ -35,7 +35,7 @@
   - 外部 Agent 干完待验收或遇阻需拍板时，**默认推到 `cue` 而不是擅自 `done`**，通过可选 `cue_to_id`（留空默认呼叫 `creator_id`）精准呼叫决策人，原因、PR 链接或待拍板问题直接写入 `snapshot.progress` 与 `snapshot.links`。
 
 ### 2.5 只做纯净开放协议，绝不越界（Bring Your Own Agent）
-- 内置仅有一个极轻、无状态的决策路由模型，输出 6 个正交原子动作（`create` / `update` / `set_status` / `query` / `undo` / `clarify`）。
+- 内置仅有一个极轻、无状态的决策路由模型，输出 5 种动作（`create` / `update` / `set_status` / `query` / `clarify`）。
 - 对外部 Agent 暴露极简开放协议：**MCP Server（5 个正交 Tool + 2 个只读 Resource）**、**轻量 CLI（`cuedo`）**、**标准 REST API**、**SSE 实时流**、**Space 级 Outgoing Webhook（HMAC-SHA256 + 重试队列）** 与 **Git Issue 双向同步（GitHub / GitLab / Gitea）**。
 
 ---
@@ -62,7 +62,7 @@ flowchart LR
 
     subgraph Server["CueDo Server（Bun + Hono 单进程自托管）"]
         Router["无状态决策模型\n6 正交动作 + 多模态贴图"]
-        Engine["状态机 & 活快照引擎\nCAS 乐观锁 + 一键 Undo + SSE"]
+        Engine["状态机 & 活快照引擎\nCAS 乐观锁 + SSE"]
         MCP["MCP Streamable HTTP\n5 Tool + 2 Resource"]
         GitSync["Git Issue 双向同步\nGitHub / GitLab / Gitea"]
         HookWorker["Outgoing Webhook\nHMAC-SHA256 + 重试队列"]

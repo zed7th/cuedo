@@ -23,7 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Hint, Panel, useCopy } from './kit';
 
 const surfaces = [
-  ['侧栏与分组', 'surface-shell'],
+  ['工作区外框与侧栏', 'surface-shell'],
   ['工作区', 'surface-workspace'],
   ['卡片', 'surface-card'],
   ['悬停', 'surface-hover'],
@@ -39,6 +39,8 @@ const surfaces = [
   ['焦点边框', 'ring-border'],
   ['强调边线', 'border-strong'],
   ['代码底色', 'bg-code'],
+  ['列表分组与看板列', 'surface-section'],
+  ['属性面板', 'surface-panel'],
 ] as const;
 const text = [
   ['主文字', 'text-primary'],

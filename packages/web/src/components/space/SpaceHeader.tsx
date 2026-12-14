@@ -9,8 +9,6 @@ import {
   GroupIcon,
   ListViewIcon,
   TableViewIcon,
-  PrivateIcon,
-  ProjectIcon,
   SearchIcon,
   SettingsIcon,
 } from '@/components/ui/WorkspaceIcons';
@@ -92,6 +90,7 @@ interface SpaceHeaderProps {
   availableTags: string[];
   viewMode: SpaceViewMode;
   tableControls?: ReactNode;
+  listControls?: ReactNode;
   listGroupBy: ListGroupBy;
   filters: SpaceFilters;
   totalCount: number;
@@ -110,6 +109,7 @@ export function SpaceHeader({
   availableTags,
   viewMode,
   tableControls,
+  listControls,
   listGroupBy,
   filters,
   totalCount,
@@ -202,19 +202,13 @@ export function SpaceHeader({
       <div className="project-toolbar">
         <div className="project-heading">
           <NavigationButton onClick={onOpenMenu} />
-          <span
-            className="hidden md:inline text-[var(--text-muted)]"
-            title={isPrivate ? '个人空间' : '共享空间'}
-          >
-            {isPrivate ? <PrivateIcon size={15} /> : <ProjectIcon size={16} />}
-          </span>
-          <h1 className="truncate text-[15px] font-semibold" title={space.name}>
+          <h1 className="truncate text-[15px] font-semibold" title={space.name + (isPrivate ? ' · 个人空间' : ' · 共享空间')}>
             {space.name}
           </h1>
           <span className="project-count">{totalCount} 项</span>
         </div>
         <div className="project-views">
-          {/* shadcn Segmented Tabs 视图切换（列表 / 看板 / 表格） */}
+          {/* 视图切换沿用 Radix 键盘导航。 */}
           <Tabs
             value={viewMode}
             onValueChange={(v) => {
@@ -239,18 +233,19 @@ export function SpaceHeader({
         </div>
         <div className="project-filters">
           {viewMode === 'table' && tableControls}
+          {viewMode === 'list' && listControls}
           {/* 列表视图专属：自解释分组切换下拉（位于「筛选」左侧） */}
           {viewMode === 'list' && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant={listGroupBy !== 'status' ? 'secondary' : 'ghost'}
+                  variant="ghost"
                   size="sm"
                   className="gap-1 px-2 rounded-md text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
                   aria-label={`切换列表分组方式，当前：${activeGroupOption.buttonLabel}`}
                 >
                   <GroupIcon className="tool-icon" size={14} />
-                  <span>{activeGroupOption.buttonLabel}</span>
+                  <span>{activeGroupOption.label}</span>
                   <ChevronDown size={11.5} className="opacity-60" />
                 </Button>
               </DropdownMenuTrigger>
@@ -288,7 +283,7 @@ export function SpaceHeader({
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <PopoverTrigger asChild>
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 className={cn(
                   'gap-1 px-2 rounded-md',
@@ -376,8 +371,8 @@ export function SpaceHeader({
                 aria-expanded={searchOpen}
                 aria-label="搜索当前空间"
               >
-                <SearchIcon size={15} />
-                搜索
+                <SearchIcon size={16} />
+                <span className="sr-only">搜索</span>
               </Button>
             </TooltipTrigger>
             <TooltipContent>按关键词搜索当前空间</TooltipContent>
@@ -389,10 +384,8 @@ export function SpaceHeader({
             aria-label="空间设置"
             title="空间设置、成员与集成"
           >
-            <SettingsIcon size={15} />
-            <span>
-              <span className="setting-long">空间</span>设置
-            </span>
+            <SettingsIcon size={16} />
+            <span className="sr-only">设置</span>
           </Button>
           <Button
             size="sm"

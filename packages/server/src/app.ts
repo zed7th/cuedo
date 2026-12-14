@@ -12,6 +12,7 @@ import type { AppEnv } from './middleware/auth.ts';
 import { createActorRoutes } from './routes/actors.ts';
 import { createAttachmentRoutes } from './routes/attachments.ts';
 import { createAuthRoutes } from './routes/auth.ts';
+import { createCliAuthRoutes } from './routes/cli-auth.ts';
 import { createCommentRoutes } from './routes/comments.ts';
 import { createConnectionRoutes } from './routes/connections.ts';
 import { createCommandRoutes } from './routes/command.ts';
@@ -83,6 +84,7 @@ export function createApp(options: CreateAppContextOptions = {}): {
   // 挂载全部 /api/v1 业务路由
   const api = new Hono<AppEnv>();
   api.route('/', createAuthRoutes(ctx));
+  api.route('/auth/cli', createCliAuthRoutes(ctx));
   api.route('/', createConnectionRoutes(ctx));
   api.route('/', createSpaceRoutes(ctx));
   api.route('/', createActorRoutes(ctx));
@@ -116,6 +118,9 @@ export function createApp(options: CreateAppContextOptions = {}): {
     app.get('*', (c) => {
       const reqPath = c.req.path;
       const decodedPath = decodeURIComponent(reqPath).replace(/^\/+/, '');
+
+      // 旧的安装命令不能把 SPA 页面交给命令行执行。
+      if (decodedPath === 'install.sh' || decodedPath === 'install.ps1') return c.notFound();
 
       // 优先尝试直接命中静态构建产物（严防路径穿越）
       if (decodedPath && !decodedPath.includes('..')) {

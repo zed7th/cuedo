@@ -18,7 +18,6 @@ import {
   type Item,
   type ItemWithRelations,
   type ItemEvent,
-  ItemUndoStateSchema,
   type ItemStatus,
   type SpaceMember,
 } from '@cuedo/shared';
@@ -203,7 +202,6 @@ function useExamples() {
           item_version: row.version + 1,
           type: diff.status ? 'item.status_changed' : 'item.updated',
           diff,
-          prev_state: ItemUndoStateSchema.parse(row),
           created_at: new Date().toISOString(),
           raw_input: null,
           source: 'ui',
@@ -307,7 +305,6 @@ export function Examples({ children }: { children: ReactNode }) {
         进度说明
         <MarkdownEditor
           members={members}
-          rows={3}
           value={draft.progress ?? ''}
           placeholder="记录当前进度或验收要点"
           onChange={(progress) => setDraft({ ...draft, progress })}
@@ -373,7 +370,13 @@ export function Examples({ children }: { children: ReactNode }) {
           if (!v) close();
         }}
       >
-        <SheetContent showCloseButton className="task-sheet">
+        <SheetContent
+          showCloseButton
+          className="task-sheet"
+          onEscapeKeyDown={(event) => {
+            if (document.querySelector('.mention-menu')) event.preventDefault();
+          }}
+        >
           <div className="sheet-title">
             <SheetTitle>任务详情 · {draft?.seq}</SheetTitle>
             <SheetDescription>修改将同步到三个示例视图，并记录在下方活动历史中。</SheetDescription>
@@ -385,27 +388,8 @@ export function Examples({ children }: { children: ReactNode }) {
                 key={draft.seq}
                 events={state.events.filter((e) => e.item_seq === draft.seq)}
                 actors={lookup}
-                busy={false}
                 state="ready"
-                version={previewRow(draft, state.events).version}
                 onRetry={() => {}}
-                onRestore={async (id) => {
-                  const old = state.events.find((e) => e.id === id)?.prev_state;
-                  if (old)
-                    commit({
-                      seq: draft.seq,
-                      title: old.title,
-                      status: old.status,
-                      priority: old.priority,
-                      assignee_id: old.assignee_id,
-                      body: old.snapshot.body,
-                      tags: old.tags,
-                      due_at: old.due_at,
-                      parent_seq: old.parent_seq,
-                      cue_to_id: old.cue_to_id,
-                      progress: old.snapshot.progress,
-                    });
-                }}
               />
             </div>
           ) : null}
@@ -520,6 +504,7 @@ function Assignee({ task }: { task: DemoTask }) {
   return (
     <AssigneeQuickPicker
       assignee={lookup.get(task.assignee_id ?? '')}
+      actorMap={lookup}
       members={members}
       onSelect={(id) => commit({ ...task, assignee_id: id })}
     />
@@ -550,7 +535,7 @@ export function TaskTable({ workspace = false }: { workspace?: boolean }) {
       </button>
       <div className="task-status">
         <StatusQuickPicker
-          variant="pill"
+          variant="inline"
           includeCanceled={false}
           status={t.status}
           onSelect={(status) => commit({ ...t, status })}
@@ -633,18 +618,22 @@ export function TaskTable({ workspace = false }: { workspace?: boolean }) {
                   </div>
                   {column.map((t) => (
                     <article key={t.seq} data-status={t.status}>
-                      <div className="line">
+                      <div className="flex items-baseline gap-2">
                         <span className="note">{t.seq}</span>
+                        <button className="task-name" onClick={() => setDraft(t)}>
+                          {t.title}
+                          {t.status === 'cue' && t.progress && <small>{t.progress}</small>}
+                        </button>
+                      </div>
+                      <div className="line mt-1">
                         <PriorityQuickPicker
                           priority={t.priority}
                           onSelect={(priority) => commit({ ...t, priority })}
                         />
+                        <div className="min-w-0">
+                          <Assignee task={t} />
+                        </div>
                       </div>
-                      <button className="task-name" onClick={() => setDraft(t)}>
-                        {t.title}
-                        {t.status === 'cue' && t.progress && <small>{t.progress}</small>}
-                      </button>
-                      <Assignee task={t} />
                     </article>
                   ))}
                 </div>
@@ -679,10 +668,10 @@ export function TaskTable({ workspace = false }: { workspace?: boolean }) {
       {specs && !workspace && (
         <div className="spec">
           {view === 'table'
-            ? '行高 40 px · 点击表头排序 · 可设置显示列'
+            ? '行高 34 px · 点击表头排序 · 可设置显示列'
             : board
               ? '卡片圆角 8 px · 列间距 12 px · 点击任务标题打开抽屉'
-              : '标准行高 ≥ 44 px · 标题 13 / 20 · 窄屏可在详情抽屉修改优先级和负责人'}
+              : '标准行高 ≥ 34 px · 标题 13 / 20 · 窄屏可在详情抽屉修改优先级和负责人'}
         </div>
       )}
     </section>

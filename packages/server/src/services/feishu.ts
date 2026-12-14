@@ -27,10 +27,9 @@ class FeishuError extends Error {
   }
 }
 
-/** 按字段计算新增提及。再次保存未改动的正文、重排要点和历史回滚不重复发送。 */
+/** 按字段计算新增提及。再次保存未改动的正文和重排要点不重复发送。 */
 export function newMentions({ item, diff, eventType }: ItemMutationPayload) {
   const found = new Set<string>();
-  if (eventType === 'item.reverted') return found;
   const fields: Record<string, string | string[] | null> = {
     title: item.title,
     'snapshot.body': item.snapshot.body,
@@ -203,7 +202,7 @@ export class FeishuService {
   }
 
   onMutation(m: ItemMutationPayload) {
-    if (this.config.feishu.issue || m.eventType === 'item.reverted' || m.source === 'git_sync') return;
+    if (this.config.feishu.issue || m.source === 'git_sync') return;
     const created = m.eventType === 'item.created';
     this.enqueue(
       m.space.id,

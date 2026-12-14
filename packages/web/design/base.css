@@ -3,6 +3,7 @@
 @import '../src/styles/light.css';
 @import '../src/styles/tasks.css' layer(components);
 @import './showcase.css' layer(components);
+@import '../src/styles/desktop.css' layer(desktop);
 @import '../src/styles/compose.css' layer(compose);
 @source "../src/components/space/CreateTaskDialog.tsx";
 @source "../src/components/ui";

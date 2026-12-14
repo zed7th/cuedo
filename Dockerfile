@@ -31,7 +31,7 @@ COPY packages/server packages/server
 RUN bun run --cwd packages/web build
 
 # 将 cuedo CLI 编译为单文件原生可执行二进制
-RUN bun build packages/cli/src/index.ts --compile --outfile /tmp/cuedo && chmod 0755 /tmp/cuedo
+RUN bun build packages/cli/src/index.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile /tmp/cuedo && chmod 0755 /tmp/cuedo
 
 # ---------- 阶段 3：安装仅运行期需要的精简生产依赖 ----------
 FROM oven/bun:1.3-slim AS prod-deps

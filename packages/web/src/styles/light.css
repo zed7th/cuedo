@@ -4,21 +4,29 @@
     color-scheme: light;
     --radius: 6px;
     --toolbar-height: 52px;
-    --task-row-height: 44px;
-    --task-group-height: 36px;
-    --surface-shell: #f9f9f9;
+    --task-row-height: 34px;
+    --task-group-height: 32px;
+    --surface-shell: #f6f7f9;
+    --surface-section: #f5f6f8;
+    --surface-panel: #fafbfc;
+    --icon-muted: #717785;
+    --frame-shadow: 0 1px 3px rgb(22 32 56 / 4%);
+    --task-hover: #f3f5f8;
+    --task-tag-bg: #f1f3f6;
+    --agent-bg: #eeeafa;
+    --agent-fg: #6653a2;
     --surface-workspace: #ffffff;
     --surface-card: #ffffff;
-    --surface-hover: #f2f2f3;
-    --surface-active: #f2f7fa;
-    --surface-view-selected: #eaebec;
-    --text-primary: #0f0f10;
-    --text-secondary: #313435;
-    --text-muted: #5d6265;
-    --border-subtle: #eaebec;
-    --border-default: #e1e2e3;
+    --surface-hover: #eff1f4;
+    --surface-active: #eef5fb;
+    --surface-view-selected: #e6e9ee;
+    --text-primary: #20232b;
+    --text-secondary: #404551;
+    --text-muted: #666d7b;
+    --border-subtle: #e9ebef;
+    --border-default: #e1e4e9;
     --border-strong: #a9b2bf;
-    --control-border: #d5d7d9;
+    --control-border: #d4d8df;
     --accent-bg: #006399;
     --accent-bg-hover: #005685;
     --accent-bg-active: #003c5c;
@@ -64,9 +72,9 @@
     --shadow-sm: 0 2px 8px #2226300b;
     --shadow-md: 0 2px 5px rgb(22 32 56 / 5%), 0 8px 20px rgb(22 32 56 / 8%);
     --shadow-dialog: 0 20px 25px -5px #0001, 0 8px 10px -6px #0001;
-    --shadow-drawer: -8px 0 48px #22263012;
+    --shadow-drawer: -4px 0 20px rgb(22 32 56 / 5%);
     --shadow-xs: 0 1px 1px #22263004;
-    --shadow-card: 0 1px 2px rgb(22 32 56 / 4%);
+    --shadow-card: 0 1px 2px rgb(22 32 56 / 5%);
     --bg-active: var(--surface-active);
     --bg-code: #f5f7fa;
     --canceled-bg: var(--bg-subtle);
@@ -75,6 +83,31 @@
     --urgent-color: var(--danger-color);
     --shadow-card-hover: 0 2px 8px rgb(34 38 48 / 6%);
     --shadow-float: 0 4px 20px rgb(34 38 48 / 6%);
+  }
+  [data-tone='blue'] {
+    --tone: #6489c2;
+    --tone-bg: #e3ecfa;
+    --tone-fg: #385d91;
+  }
+  [data-tone='lilac'] {
+    --tone: #9382c7;
+    --tone-bg: #ece7fa;
+    --tone-fg: #624d99;
+  }
+  [data-tone='teal'] {
+    --tone: #509d94;
+    --tone-bg: #def1ed;
+    --tone-fg: #22645d;
+  }
+  [data-tone='rose'] {
+    --tone: #c77d96;
+    --tone-bg: #f8e6ed;
+    --tone-fg: #8a3f60;
+  }
+  [data-tone='slate'] {
+    --tone: #8190a7;
+    --tone-bg: #e5eaf1;
+    --tone-fg: #43566f;
   }
 }
 

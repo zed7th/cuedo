@@ -15,6 +15,7 @@ const result = await build({
     write: false,
     rolldownOptions: {
       input: resolve(root, 'main.tsx'),
+      output: { codeSplitting: false },
       onwarn(warning, warn) {
         if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning);
       },

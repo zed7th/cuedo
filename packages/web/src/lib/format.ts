@@ -148,7 +148,6 @@ export const EVENT_TYPE_LABEL: Record<EventType, string> = {
   'item.status_changed': '变更状态',
   'item.cued': '发起 Cue 呼叫',
   'item.assigned': '变更负责人',
-  'item.reverted': '撤销变更',
   'external.synced': '同步外部 Issue',
 };
 
@@ -264,11 +263,6 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-/** 判断 MIME 是否图片 */
-export function isImageMime(mime: string): boolean {
-  return mime.startsWith('image/');
-}
-
 /** 判断 MIME 是否视频 */
 export function isVideoMime(mime: string): boolean {
   return mime.startsWith('video/');
@@ -351,4 +345,12 @@ export async function copyToClipboard(text: string): Promise<boolean> {
       document.body.removeChild(ta);
     }
   }
+}
+
+/** 同一成员或标签在各视图保持相同的辅助色，不表示任务状态。 */
+export function identityTone(key: string) {
+  let hash = 0;
+  for (const char of key) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+  const tones = ['blue', 'lilac', 'teal', 'rose', 'slate'] as const;
+  return tones[hash % tones.length]!;
 }
